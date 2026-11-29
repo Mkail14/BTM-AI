@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useCallback, useEffect, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { useAuth } from "@/components/auth/AuthProvider";
 import { BrandLogo } from "@/components/brand/BrandLogo";
 import { useBackToClose } from "@/components/layout/useBackToClose";
@@ -63,7 +63,18 @@ export function LandingNav({ scrolled = false, onHome }: { scrolled?: boolean; o
   const { user, openAuthDialog } = useAuth();
   const [menuOpen, setMenuOpen] = useState(false);
   // Panneau Tamilya (ordinateur) : ouvert au survol ou au clavier, fermé en quittant la barre.
-  const [subOpen, setSubOpen] = useState(false);
+  const [subOpen, setSubOpenNow] = useState(false);
+  /*
+   * Survol « avec intention » : ouverture après un court instant (un simple passage de la souris
+   * ne déplie rien), fermeture un peu retardée (pas de clignement en glissant d'un lien à l'autre).
+   */
+  const subTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const setSubOpen = useCallback((open: boolean, delay = 0) => {
+    clearTimeout(subTimer.current);
+    if (delay) subTimer.current = setTimeout(() => setSubOpenNow(open), delay);
+    else setSubOpenNow(open);
+  }, []);
+  useEffect(() => () => clearTimeout(subTimer.current), []);
   const closeMenu = useCallback(() => setMenuOpen(false), []);
   // Menu ☰ du téléphone : le bouton retour le ferme au lieu de quitter la page.
   const dismissMenu = useBackToClose(menuOpen, closeMenu, "(max-width: 767px)");
@@ -81,7 +92,7 @@ export function LandingNav({ scrolled = false, onHome }: { scrolled?: boolean; o
     const onKeyDown = (event: KeyboardEvent) => event.key === "Escape" && setSubOpen(false);
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [subOpen]);
+  }, [subOpen, setSubOpen]);
 
   // Sur l'accueil, « Tamilya » descend à sa section sans recharger la page.
   const linkHref = (href: string) => (onHome && href.startsWith("/#") ? href.slice(1) : href);
@@ -95,7 +106,7 @@ export function LandingNav({ scrolled = false, onHome }: { scrolled?: boolean; o
     <header
       data-scrolled={scrolled || undefined}
       data-sub={subOpen || undefined}
-      onMouseLeave={() => setSubOpen(false)}
+      onMouseLeave={() => setSubOpen(false, 180)}
       onBlur={(event) => !event.currentTarget.contains(event.relatedTarget) && setSubOpen(false)}
       className="landing-nav sticky top-0 z-30 border-b border-black/[0.06] bg-[rgb(255_255_255/0.5)] pt-[env(safe-area-inset-top)] text-[#1d1d1f] backdrop-blur-2xl backdrop-saturate-[1.8] transition-colors duration-300 data-[scrolled]:bg-[rgb(255_255_255/0.58)] data-[sub]:border-transparent data-[sub]:bg-[#fafafc]! dark:border-white/[0.08] dark:bg-[rgb(58_58_60/0.62)] dark:text-[#e8e8ed] dark:data-[scrolled]:bg-[rgb(58_58_60/0.72)] dark:data-[sub]:bg-[#1d1d1f]!"
     >
@@ -112,14 +123,15 @@ export function LandingNav({ scrolled = false, onHome }: { scrolled?: boolean; o
         <nav aria-label="Navigation" className="hidden flex-1 items-center justify-evenly md:flex">
           {NAV_LINKS.map(({ href, label, hide }) => {
             const isTamilya = label === "Tamilya";
-            // Survoler une autre rubrique referme le panneau Tamilya.
-            const openSub = () => setSubOpen(isTamilya);
+            // Survoler une autre rubrique referme le panneau Tamilya (au clavier : sans délai).
+            const hoverSub = () => setSubOpen(isTamilya, isTamilya ? (subOpen ? 0 : 70) : 120);
+            const focusSub = () => setSubOpen(isTamilya);
             return (
               <NavLink
                 key={href}
                 href={linkHref(href)}
-                onMouseEnter={openSub}
-                onFocus={openSub}
+                onMouseEnter={hoverSub}
+                onFocus={focusSub}
                 className={`${hide} px-2 py-1 tracking-[0.01em] transition pointer-coarse:py-3 hover:opacity-100 ${isTamilya && subOpen ? "opacity-100" : "opacity-80"}`}
               >
                 {label}
@@ -129,12 +141,14 @@ export function LandingNav({ scrolled = false, onHome }: { scrolled?: boolean; o
           {/*
            * Panneau Tamilya, façon Apple : il prolonge la barre (même fond plein, sans filet entre les deux),
            * se déplie vers le bas, et ses liens apparaissent l'un après l'autre.
+           * Dépli par clip-path : pas de recalcul de mise en page à chaque image (animer la hauteur saccadait).
            */}
           <div
             data-open={subOpen || undefined}
-            className="group/sub app-hide invisible absolute inset-x-0 top-full grid grid-rows-[0fr] bg-[#fafafc] transition-[grid-template-rows,visibility] duration-300 ease-[cubic-bezier(0.4,0,0.6,1)] data-[open]:visible data-[open]:grid-rows-[1fr] dark:bg-[#1d1d1f]"
+            onMouseEnter={() => setSubOpen(true)}
+            className="group/sub app-hide invisible absolute inset-x-0 top-full bg-[#fafafc] [clip-path:inset(0_0_100%_0)] transition-[clip-path,visibility] duration-300 ease-[cubic-bezier(0.32,0.72,0,1)] data-[open]:visible data-[open]:[clip-path:inset(0_0_0_0)] dark:bg-[#1d1d1f]"
           >
-            <div className="overflow-hidden">
+            <div>
               <div className="mx-auto max-w-[1024px] px-6 pt-6 pb-8">
                 <p className="text-xs text-[#6e6e73] opacity-0 transition-opacity duration-300 group-data-[open]/sub:opacity-100 group-data-[open]/sub:delay-100 dark:text-[#86868b]">
                   Découvrir Tamilya
@@ -144,7 +158,7 @@ export function LandingNav({ scrolled = false, onHome }: { scrolled?: boolean; o
                     <li
                       key={href}
                       style={{ transitionDelay: subOpen ? `${120 + index * 40}ms` : "0ms" }}
-                      className="-translate-y-1 opacity-0 transition-[opacity,translate] duration-300 group-data-[open]/sub:translate-y-0 group-data-[open]/sub:opacity-100"
+                      className="-translate-y-1 opacity-0 transition-[opacity,translate] duration-300 ease-outgroup-data-[open]/sub:translate-y-0 group-data-[open]/sub:opacity-100"
                     >
                       <NavLink
                         href={href}
@@ -249,11 +263,12 @@ export function LandingNav({ scrolled = false, onHome }: { scrolled?: boolean; o
         </nav>
       ) : null}
     </header>
-    {/* Panneau Tamilya ouvert : la page derrière se floute et s'assombrit un peu (hors de la barre : son flou capturerait le fixed). */}
+    {/* Panneau Tamilya ouvert : la page derrière se floute et s'assombrit un peu (hors de la barre : son flou capturerait le fixed).
+        Flou fixe, seule l'opacité s'anime (animer le flou lui-même saccadait) ; masqué, il ne coûte rien. */}
     <div
       aria-hidden="true"
       data-open={subOpen || undefined}
-      className="app-hide pointer-events-none fixed inset-0 z-20 hidden bg-black/0 backdrop-blur-none transition-[background-color,backdrop-filter] duration-300 data-[open]:bg-black/20 data-[open]:backdrop-blur-md md:block"
+      className="app-hide pointer-events-none invisible fixed inset-0 z-20 hidden bg-black/20 opacity-0 backdrop-blur-sm transition-[opacity,visibility] duration-300 ease-out data-[open]:visible data-[open]:opacity-100 md:block"
     />
     </>
   );

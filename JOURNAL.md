@@ -3,7 +3,7 @@
 Ce journal raconte la construction du site : ce qui a été fait, quand, et surtout **pourquoi**.
 Il est mis à jour après chaque commit.
 
-**Dernier commit noté : `27ddfc1` (2026-11-28, develop ; `bb4fe98` sur main)**
+**Dernier commit noté : `f64440f` (2026-11-29, develop et main)**
 
 Comment le tenir :
 - après chaque commit, ajouter une ligne datée en haut de la partie « Journal » : ce qui change et pourquoi ;
@@ -142,6 +142,10 @@ Comment le tenir :
 ---
 
 ## Journal (le plus récent en haut)
+
+- **2026-11-29** — Barre du haut : le panneau Tamilya s’ouvre sans saccade. Signalé par l’utilisateur : au survol de « Tamilya », l’ouverture « beuguait », pas fluide. Causes : le flou de la page derrière était lui-même animé (recalcul du flou de tout l’écran à chaque image) et le panneau se dépliait en animant sa hauteur (mise en page recalculée à chaque image). Maintenant : flou fixe dont seule l’opacité s’anime (masqué quand fermé), dépli par clip-path, courbe plus douce ; survol « avec intention » (ouverture après 70 ms, fermeture après 180 ms en quittant la barre, réouverture si on revient pendant la fermeture ; sans délai au clavier). Vérifié : types et lint ; pas essayé dans un navigateur. (`f64440f`, mis sur develop et main)
+
+- **2026-11-28** — Mise en ligne : develop fusionné dans main (`f62a6da`), à la demande de l’utilisateur. Part en ligne le panneau Tamilya de la barre du haut et les pages /tamilya-connect et /tamilya-game (`1bbeb22`), qui n’étaient que sur develop ; la fusion locale non envoyée de la veille est remplacée par celle-ci. Vérifié : /tamilya-game répond en ligne.
 
 - **2026-11-28** — API des développeurs : voix de Tamilya (`POST /api/v1/tamilya/voice`). Demande de l’utilisateur : son application familiale Mario House (Worker Cloudflare) appelle déjà l’API texte mais lit les réponses avec la voix de l’appareil ; il veut la vraie voix de Tamilya sans l’ouvrir à tous les développeurs. Même vérification du code que l’API texte, puis accès seulement si `developer_keys.voice_enabled` est vrai (migration `20261228000000_voix_api_developpeurs.sql`, faux par défaut, **à coller dans Supabase** ; sans elle la route répond 503 et l’API texte n’est pas touchée). Corps `{ "text" }` seul (1 à 2 000 caractères ; champs inconnus refusés, `voice` compris : c’est toujours la voix de Tamilya), 64 Ko au plus ; réponse MP3 en continu, `no-store`, `x-voice-ms`. Quotas à part : 20/min et 300/jour par code, 300/jour par compte. Ni texte ni code dans les journaux, pas de CORS (appel de serveur), pas documentée sur /developpeurs (réservée). La lecture est sortie dans `speakAsTamilya` (`services/ai/voice/speak.ts`), partagée avec `/api/voice/speak`, dont le comportement ne change pas. Copié seul sur main (`bb4fe98`) : le main local contenait une fusion non envoyée du panneau Tamilya (`1bbeb22`), laissée telle quelle. Vérifié : types, lint, 6 tests nouveaux ; 1 test déjà en échec avant (route `mayotte/une` sans vérification de l’appelant, pas touchée ici). (`27ddfc1` sur develop)
 
