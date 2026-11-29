@@ -3,7 +3,7 @@
 Ce journal raconte la construction du site : ce qui a été fait, quand, et surtout **pourquoi**.
 Il est mis à jour après chaque commit.
 
-**Dernier commit noté : `f62a6da` (2026-11-28, main = develop)**
+**Dernier commit noté : `f64440f` (2026-11-29, develop et main)**
 
 Comment le tenir :
 - après chaque commit, ajouter une ligne datée en haut de la partie « Journal » : ce qui change et pourquoi ;
@@ -142,6 +142,8 @@ Comment le tenir :
 ---
 
 ## Journal (le plus récent en haut)
+
+- **2026-11-29** — Barre du haut : le panneau Tamilya s’ouvre sans saccade. Signalé par l’utilisateur : au survol de « Tamilya », l’ouverture « beuguait », pas fluide. Causes : le flou de la page derrière était lui-même animé (recalcul du flou de tout l’écran à chaque image) et le panneau se dépliait en animant sa hauteur (mise en page recalculée à chaque image). Maintenant : flou fixe dont seule l’opacité s’anime (masqué quand fermé), dépli par clip-path, courbe plus douce ; survol « avec intention » (ouverture après 70 ms, fermeture après 180 ms en quittant la barre, réouverture si on revient pendant la fermeture ; sans délai au clavier). Vérifié : types et lint ; pas essayé dans un navigateur. (`f64440f`, mis sur develop et main)
 
 - **2026-11-28** — Mise en ligne : develop fusionné dans main (`f62a6da`), à la demande de l’utilisateur. Part en ligne le panneau Tamilya de la barre du haut et les pages /tamilya-connect et /tamilya-game (`1bbeb22`), qui n’étaient que sur develop ; la fusion locale non envoyée de la veille est remplacée par celle-ci. Vérifié : /tamilya-game répond en ligne.
 
