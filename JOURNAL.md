@@ -3,7 +3,7 @@
 Ce journal raconte la construction du site : ce qui a été fait, quand, et surtout **pourquoi**.
 Il est mis à jour après chaque commit.
 
-**Dernier commit noté : `9f7246b` (2026-11-29, develop)**
+**Dernier commit noté : `78bfeca` (2026-11-29, develop mis sur main)**
 
 Comment le tenir :
 - après chaque commit, ajouter une ligne datée en haut de la partie « Journal » : ce qui change et pourquoi ;
@@ -142,6 +142,8 @@ Comment le tenir :
 ---
 
 ## Journal (le plus récent en haut)
+
+- **2026-11-29** — Mise en ligne : develop envoyé et fusionné dans main (`78bfeca`), à la demande de l’utilisateur. Part en ligne la page /tamilya-connect sur un seul écran et animée (`9f7246b`). Les changements non commités en cours (carnet de Tamilya, pages /developpeurs) ne sont pas inclus.
 
 - **2026-11-29** — Page /tamilya-connect sur un seul écran, et animée. Demande de l’utilisateur : la page devait tenir sur une seule page, et elle était « plate, sans vie » ; il voulait des animations façon Apple, sans excès. Les six parties sont réunies : la une, le chemin du message, trois cartes (Comment ça marche, Sécurité, SOS) et une ligne « Bon à savoir » en étiquettes ; les textes sont raccourcis mais gardent les vraies limites (5 sauts, 1 000 caractères, 24 h, 112). Sur ordinateur, la page prend la hauteur de l’écran sans défilement (tailles en vh) ; sur téléphone, elle défile encore. Animations (classes `connect-*` dans globals.css) : un point lumineux parcourt le chemin Toi → Tamilya en boucle (7 s) et chaque étape s’allume à son passage ; les cartes arrivent l’une après l’autre et montent un peu au survol avec une lueur rose ; le point du badge pulse. Tout s’arrête si l’appareil demande moins de mouvement. Vérifié : types et lint ; pas essayé dans un navigateur. (`9f7246b`, sur develop)
 
