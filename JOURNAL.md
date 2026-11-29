@@ -3,7 +3,7 @@
 Ce journal raconte la construction du site : ce qui a été fait, quand, et surtout **pourquoi**.
 Il est mis à jour après chaque commit.
 
-**Dernier commit noté : `f64440f` (2026-11-29, develop et main)**
+**Dernier commit noté : `9f7246b` (2026-11-29, develop)**
 
 Comment le tenir :
 - après chaque commit, ajouter une ligne datée en haut de la partie « Journal » : ce qui change et pourquoi ;
@@ -142,6 +142,8 @@ Comment le tenir :
 ---
 
 ## Journal (le plus récent en haut)
+
+- **2026-11-29** — Page /tamilya-connect sur un seul écran, et animée. Demande de l’utilisateur : la page devait tenir sur une seule page, et elle était « plate, sans vie » ; il voulait des animations façon Apple, sans excès. Les six parties sont réunies : la une, le chemin du message, trois cartes (Comment ça marche, Sécurité, SOS) et une ligne « Bon à savoir » en étiquettes ; les textes sont raccourcis mais gardent les vraies limites (5 sauts, 1 000 caractères, 24 h, 112). Sur ordinateur, la page prend la hauteur de l’écran sans défilement (tailles en vh) ; sur téléphone, elle défile encore. Animations (classes `connect-*` dans globals.css) : un point lumineux parcourt le chemin Toi → Tamilya en boucle (7 s) et chaque étape s’allume à son passage ; les cartes arrivent l’une après l’autre et montent un peu au survol avec une lueur rose ; le point du badge pulse. Tout s’arrête si l’appareil demande moins de mouvement. Vérifié : types et lint ; pas essayé dans un navigateur. (`9f7246b`, sur develop)
 
 - **2026-11-29** — Barre du haut : le panneau Tamilya s’ouvre sans saccade. Signalé par l’utilisateur : au survol de « Tamilya », l’ouverture « beuguait », pas fluide. Causes : le flou de la page derrière était lui-même animé (recalcul du flou de tout l’écran à chaque image) et le panneau se dépliait en animant sa hauteur (mise en page recalculée à chaque image). Maintenant : flou fixe dont seule l’opacité s’anime (masqué quand fermé), dépli par clip-path, courbe plus douce ; survol « avec intention » (ouverture après 70 ms, fermeture après 180 ms en quittant la barre, réouverture si on revient pendant la fermeture ; sans délai au clavier). Vérifié : types et lint ; pas essayé dans un navigateur. (`f64440f`, mis sur develop et main)
 
