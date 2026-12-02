@@ -531,8 +531,9 @@ export async function POST(request: NextRequest) {
   // Suite d'une question sur l'eau (« et à Trévani ? ») : même carte, sur le lieu de ce message.
   // 2026-11-26 : « et à trévani ? » juste après l'eau à Kawéni → « aucune information, regarde le Facebook de la SMAE ».
   const lastReply = [...history].reverse().find((turn) => turn.role === "assistant")?.content ?? "";
+  // Au vocal aussi : le planning est lu, Tamilya le dit à voix haute, sans carte (2026-12-02 : à l'oral, elle ne savait jamais s'il y avait de l'eau).
   const water =
-    !body.voice && features.includes("eau") && (detectWater(body.message) || followsWater(follows, lastReply))
+    features.includes("eau") && (detectWater(body.message) || followsWater(follows, lastReply))
       ? await waterContext(body.message)
           .then(async (found) => (found.place || !follows ? found : waterContext(`${body.message} ${follows}`)))
           .catch(() => null)
@@ -966,7 +967,7 @@ ${block}`;
           send({ type: "delta", text: block });
         }
         // Eau demandée mais pas de carte dans la réponse : on l'ajoute.
-        if (water && text && !text.includes("```" + WATER_BLOCK)) {
+        if (water && !body.voice && text && !text.includes("```" + WATER_BLOCK)) {
           const block = waterBlock(water.place);
           text += block;
           send({ type: "delta", text: block });

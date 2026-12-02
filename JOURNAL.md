@@ -3,7 +3,7 @@
 Ce journal raconte la construction du site : ce qui a été fait, quand, et surtout **pourquoi**.
 Il est mis à jour après chaque commit.
 
-**Dernier commit noté : `9f7246b` (2026-11-29, develop)**
+**Dernier commit noté : `1ed5736` (2026-12-02, eau au vocal)**
 
 Comment le tenir :
 - après chaque commit, ajouter une ligne datée en haut de la partie « Journal » : ce qui change et pourquoi ;
@@ -142,6 +142,11 @@ Comment le tenir :
 ---
 
 ## Journal (le plus récent en haut)
+
+- **2026-12-02** — Eau au vocal : Tamilya dit enfin s'il y a de l'eau quand on lui parle. Signalé par l'utilisateur : à l'écrit elle répondait, à l'oral jamais. Causes : le planning SMAE n'était lu qu'à l'écrit (`!body.voice` dans le contrôleur du chat), et le vocal en direct n'avait aucun bouton pour l'eau. Maintenant : vocal classique, le planning est lu et une consigne orale (sans carte, heures dites à l'oral, jamais de numéro de secteur) remplace celle de la carte ; vocal en direct, nouveau bouton `eau_courante(lieu)`, déclaré seulement pour les comptes qui ont l'eau, qui ajoute la carte de l'eau dans la conversation et renvoie le planning à dire. Les changements en cours du carnet de Tamilya, dans les mêmes fichiers, sont laissés hors du commit. Vérifié : types, lint, nouveau test `tests/eau-vocal.test.ts` ; toute la suite passe sauf « routes de l'API », déjà en échec avant. Pas essayé à la voix. (`1ed5736` sur develop)
+- **2026-11-29** — Page /developpeurs : guide pas à pas (règles, accès, widget ou API), façon Apple. Commit fait sans moi, noté au rattrapage du 2026-12-02. (`d611b0b` sur develop)
+
+- **2026-11-29** — Mise en ligne : develop envoyé et fusionné dans main (`78bfeca`), à la demande de l’utilisateur. Part en ligne la page /tamilya-connect sur un seul écran et animée (`9f7246b`). Les changements non commités en cours (carnet de Tamilya, pages /developpeurs) ne sont pas inclus.
 
 - **2026-11-29** — Page /tamilya-connect sur un seul écran, et animée. Demande de l’utilisateur : la page devait tenir sur une seule page, et elle était « plate, sans vie » ; il voulait des animations façon Apple, sans excès. Les six parties sont réunies : la une, le chemin du message, trois cartes (Comment ça marche, Sécurité, SOS) et une ligne « Bon à savoir » en étiquettes ; les textes sont raccourcis mais gardent les vraies limites (5 sauts, 1 000 caractères, 24 h, 112). Sur ordinateur, la page prend la hauteur de l’écran sans défilement (tailles en vh) ; sur téléphone, elle défile encore. Animations (classes `connect-*` dans globals.css) : un point lumineux parcourt le chemin Toi → Tamilya en boucle (7 s) et chaque étape s’allume à son passage ; les cartes arrivent l’une après l’autre et montent un peu au survol avec une lueur rose ; le point du badge pulse. Tout s’arrête si l’appareil demande moins de mouvement. Vérifié : types et lint ; pas essayé dans un navigateur. (`9f7246b`, sur develop)
 

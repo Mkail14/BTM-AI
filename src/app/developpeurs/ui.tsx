@@ -1,3 +1,4 @@
+import { Check } from "lucide-react";
 import Link from "next/link";
 import type { ReactNode } from "react";
 import { BrandLogo } from "@/components/brand/BrandLogo";
@@ -12,15 +13,83 @@ export const card = "rounded-3xl border border-border bg-bg p-6 shadow-[0_18px_4
 /** Un écran entier sous la barre du haut (3 rem au téléphone, 2,75 rem sur ordinateur). */
 export const screen = "min-h-[calc(100dvh-3rem-env(safe-area-inset-top))] md:min-h-[calc(100dvh-2.75rem-env(safe-area-inset-top))]";
 
-export function SectionTitle({ index, title, children }: { index: string; title: string; children?: ReactNode }) {
+export function SectionTitle({
+  index,
+  title,
+  children,
+  center = false,
+}: {
+  index: string;
+  title: string;
+  children?: ReactNode;
+  center?: boolean;
+}) {
   return (
-    <div className="max-w-xl">
+    <div className={center ? "mx-auto max-w-2xl text-center" : "max-w-xl"}>
       <span aria-hidden="true" className="landing-index">
         {index}
       </span>
       <h2 className="landing-h2 mt-2">{title}</h2>
-      {children ? <p className="mt-4 text-base leading-relaxed text-pretty text-fg-muted">{children}</p> : null}
+      {children ? <p className="mt-4 text-base leading-relaxed text-pretty text-fg-muted sm:text-lg">{children}</p> : null}
     </div>
+  );
+}
+
+/** Pastille ronde d'une étape : son numéro, ou une coche verte une fois faite. */
+export function StepDot({ n, done, size = "md" }: { n: number; done?: boolean; size?: "sm" | "md" }) {
+  const box = size === "sm" ? "size-6 text-[11px]" : "size-9 text-sm";
+  return done ? (
+    <span className={`grid shrink-0 place-items-center rounded-full bg-success text-white ${box}`}>
+      <Check aria-label="fait" className={size === "sm" ? "size-3.5" : "size-4"} strokeWidth={3} />
+    </span>
+  ) : (
+    <span
+      className={`grid shrink-0 place-items-center rounded-full bg-[color-mix(in_oklab,var(--persona,var(--accent))_14%,transparent)] font-semibold text-[var(--persona,var(--accent))] ${box}`}
+    >
+      {n}
+    </span>
+  );
+}
+
+/**
+ * Une étape d'un chemin : pastille numérotée reliée à la suivante par un trait,
+ * titre, phrase d'explication, puis l'outil ou le guide de l'étape.
+ */
+export function Step({
+  n,
+  id,
+  title,
+  lead,
+  done,
+  last = false,
+  children,
+}: {
+  n: number;
+  id?: string;
+  title: string;
+  lead: ReactNode;
+  done?: boolean;
+  last?: boolean;
+  children?: ReactNode;
+}) {
+  return (
+    <li id={id} className="relative grid scroll-mt-32 grid-cols-[2.25rem_minmax(0,1fr)] gap-x-4 sm:gap-x-6">
+      <div className="flex flex-col items-center">
+        <StepDot n={n} done={done} />
+        {!last ? <span aria-hidden="true" className="mt-2 w-px flex-1 bg-gradient-to-b from-border to-border/30" /> : null}
+      </div>
+      <div className={last ? "" : "pb-14"}>
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-1 pt-1.5">
+          <h3 className="text-xl font-semibold tracking-[-0.02em]">
+            <span className="sr-only">Étape {n} : </span>
+            {title}
+          </h3>
+          {done ? <span className="rounded-full bg-success/12 px-2 py-0.5 text-[11px] font-medium text-success">Fait</span> : null}
+        </div>
+        <p className="mt-2 max-w-xl text-[15px] leading-relaxed text-pretty text-fg-muted">{lead}</p>
+        {children ? <div className="mt-6">{children}</div> : null}
+      </div>
+    </li>
   );
 }
 

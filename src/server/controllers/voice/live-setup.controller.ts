@@ -14,6 +14,7 @@ import { loadVoice } from "@/server/services/ai/voice/settings";
 import { canBuyBargeTickets } from "@/server/services/barge/access";
 import { readChatProfile } from "@/server/services/chat/profile";
 import { canOrderFood } from "@/server/services/food/access";
+import { canUse } from "@/server/services/site/features";
 import { buildJournal } from "@/server/services/live/journal";
 import { getSupabaseAdminClient } from "@/server/config/supabase-admin";
 import { usesDemoWallet } from "@/server/services/wallet/demo";
@@ -90,7 +91,7 @@ export async function POST(request: NextRequest) {
   const pastTalksTask = admin
     ? getPastTalks(admin, ticket.uid, { excludeId: ticket.cid }).catch(() => null)
     : Promise.resolve(null);
-  const [brain, recentWords, profile, voice, memories, dossier, news, food, barge, corrections] = await Promise.all([
+  const [brain, recentWords, profile, voice, memories, dossier, news, food, barge, corrections, water] = await Promise.all([
     loadTamilyaBrain(),
     loadRecentWords().catch(() => []),
     admin ? readChatProfile(admin, ticket.uid).catch(() => null) : Promise.resolve(null),
@@ -106,6 +107,7 @@ export async function POST(request: NextRequest) {
     map ? false : canOrderFood(sessionUser).catch(() => false),
     map ? false : canBuyBargeTickets(sessionUser).catch(() => false),
     loadVoiceCorrections().catch(() => []),
+    map ? false : canUse(sessionUser, "eau").catch(() => false),
   ]);
   // Conversation vérifiée pour ce compte à la signature du ticket (route session).
   const earlierMessages = admin && ticket.cid ? await getRecentMessages(admin, ticket.cid, EARLIER_MESSAGES).catch(() => []) : [];
@@ -165,7 +167,7 @@ export async function POST(request: NextRequest) {
           ],
         },
         // Recherche Google (événements passés, ce qu'elle ne sait pas) et boutons (réservations…).
-        tools: [{ googleSearch: {} }, { functionDeclarations: map ? mapToolDeclarations() : liveToolDeclarations({ food, barge }) }],
+        tools: [{ googleSearch: {} }, { functionDeclarations: map ? mapToolDeclarations() : liveToolDeclarations({ food, barge, water }) }],
         // Textes de ce qui est dit des deux côtés : affichés à l'écran et enregistrés.
         inputAudioTranscription: {},
         outputAudioTranscription: {},
