@@ -727,7 +727,8 @@ export function buildSystemPrompt(
       [
         "POUR CE MESSAGE : la personne veut savoir s'il y a de l'eau courante (tours d'eau de la SMAE).",
         context.water.summary,
-        "Réponds en une ou deux phrases simples avec ces informations seulement (le lieu demandé, sinon l'essentiel), puis ce bloc exactement, seul sur ses lignes :",
+        // 2026-12-02 : « il dit que du blabla et affiche le tableau », sans jamais dire s'il y avait de l'eau.
+        "Ta première phrase répond oui ou non : il y a de l'eau ou pas, au lieu demandé, et jusqu'à quand ou à partir de quand (« Non, pas d'eau à Koungou en ce moment : elle revient demain vers 10 h. »). Sans lieu, demande-lui son village. Rien d'autre que ces informations (pas d'actualité, pas de conseil), une ou deux phrases en tout, puis ce bloc exactement, seul sur ses lignes :",
         `\`\`\`carte-eau\n${context.water.place}\n\`\`\``,
         "La carte montre déjà chaque village en couleur : tu ne récites pas la liste. Tu n'inventes jamais une heure ni un secteur : si un lieu n'est pas dans ces informations, dis que le planning officiel n'en parle pas.",
         // 2026-11-25 : « Le planning de l'eau ? » → « je n'ai pas accès aux données de la SMAE », avec la carte du planning juste dessous.
@@ -760,7 +761,7 @@ export function buildSystemPrompt(
       [
         "POUR CE MESSAGE : la personne veut savoir s'il y a de l'eau courante (tours d'eau de la SMAE). Tu lui parles à voix haute : pas de carte, pas de bloc, pas de liste.",
         context.water.summary,
-        "Réponds en une ou deux phrases courtes avec ces informations seulement : pour le lieu demandé, s'il y a de l'eau maintenant et quand elle revient ou sera coupée ; sans lieu, demande-lui son village. Dis les heures comme on les dit à l'oral (« dix-huit heures »), jamais un numéro de secteur.",
+        "Ta première phrase répond oui ou non : il y a de l'eau ou pas, au lieu demandé, puis quand elle revient ou sera coupée ; une ou deux phrases courtes en tout, rien d'autre (pas d'actualité, pas de conseil). Sans lieu, demande-lui son village. Dis les heures comme on les dit à l'oral (« dix-huit heures »), jamais un numéro de secteur.",
         "Tu n'inventes jamais une heure : si son lieu n'est pas dans ces informations, dis que le planning officiel n'en parle pas. Quand un planning est donné ci-dessus, tu L'AS : ne dis jamais que tu n'y as pas accès. Le numéro de la SMAE sert seulement pour une fuite.",
       ].join("\n"),
     );
