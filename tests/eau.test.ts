@@ -116,6 +116,15 @@ describe("tours d'eau : carte", () => {
     assert.ok(namedSpots(map, "et à Labattoir ?").length >= 3);
     assert.match(waterSummary(map, "y a de l'eau à Koungou ?"), /Koungou village \(secteur 2\)/);
   });
+  it("lieu nommé : sa réponse seule, sans la liste des secteurs (2026-12-02)", () => {
+    const map = buildWaterMap(planning, [], at("2026-11-03", 12));
+    const named = waterSummary(map, "y a de l'eau à Koungou ?");
+    assert.match(named, /^RÉPONSE À DONNER/);
+    assert.doesNotMatch(named, /Secteur \d/);
+    const none = waterSummary(map, "y a de l'eau ?");
+    assert.match(none, /demande-lui son village/);
+    assert.match(none, /Secteur \d/);
+  });
   it("relit un planning enregistré et refuse un planning cassé", () => {
     assert.ok(readPlanning(JSON.parse(JSON.stringify(planning))));
     assert.equal(readPlanning({ from: "2026-11-02" }), null);

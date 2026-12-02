@@ -618,7 +618,9 @@ export async function POST(request: NextRequest) {
   if (needsWebSearch(body.message) && !body.voice) {
     console.info(`[recherche] avant la réponse : ${web ? `${web.results.length} résultat(s), ${web.pages.length} page(s) lue(s)` : "rien à temps"}, ${Date.now() - webStartedAt} ms`);
   }
-  const webFound = web?.results.length ? web : null;
+  // Eau : le planning seul, sans internet ni journaux. 2026-12-02 : les articles du lieu nommé (agression à Kawéni…)
+  // et la recherche passaient avant le planning, et Tamilya ne disait plus s'il y avait de l'eau.
+  const webFound = !water && web?.results.length ? web : null;
   const searchedSources = webFound ? (webFound.pages.length ? webFound.pages : webFound.results.slice(0, 3)).map(({ title, url }) => ({ title, url })) : [];
   // Admin qui parle de la page d'accueil (ce message ou le précédent) : Tamilya a sous les yeux la conversation affichée.
   const aboutLanding = Boolean(user?.isAdmin) && !master && mentionsLanding([body.message, ...previousAsks.slice(0, 1)].join(" "));
@@ -638,7 +640,7 @@ export async function POST(request: NextRequest) {
     words: wordsFor(brain, body.message, master),
     gloss: glossFor(brain, body.message),
     knowledge: knowledgeFor(brain, understood?.retrieval ?? body.message),
-    live: webFound ? [liveContext, searchBlock(webFound)].filter(Boolean).join("\n\n") : liveContext,
+    live: water ? null : webFound ? [liveContext, searchBlock(webFound)].filter(Boolean).join("\n\n") : liveContext,
     directory: directory?.block,
     understanding: understood?.block,
     memories,
@@ -650,7 +652,7 @@ export async function POST(request: NextRequest) {
     // Elle réfléchit plus, mais répond court : pas de longue réponse structurée à « c'est faux ».
     deep: deep && !challenged,
     challenged,
-    search,
+    search: search && !water,
     reportUnknownWords: true,
     home,
     foodOrdering,
@@ -812,7 +814,7 @@ export async function POST(request: NextRequest) {
       // Équipe d'agents : notes préparées en parallèle, puis glissées dans les consignes de Tamilya,
       // qui répond elle-même. Un agent en retard ou en panne est laissé de côté.
       let finalSystem = system;
-      let finalSearch = search;
+      let finalSearch = search && !water;
       // Sources de secours sous la réponse : la recherche faite avant, remplacée par celle du chercheur s'il en a.
       let teamSources: { title: string; url: string }[] = searchedSources;
       if (teamPlan && teamPlan.specialists.length > 0) {

@@ -175,7 +175,7 @@ export async function POST(request: NextRequest) {
     if (!found) return NextResponse.json({ info: "Le planning de l'eau ne répond pas pour l'instant : dis-le simplement, sans inventer." });
     return NextResponse.json({
       trip: waterBlock(found.place).trim(),
-      info: `${found.summary}\n\nLa carte de l'eau est à l'écran. Dis en une ou deux phrases courtes, pour ${lieu ? `« ${lieu} »` : "l'essentiel (puis demande-lui son village)"}, s'il y a de l'eau maintenant et quand elle revient ou sera coupée ; les heures comme à l'oral, jamais un numéro de secteur. Si ce lieu n'est pas dans ces informations, dis que le planning officiel n'en parle pas et qu'elle peut le chercher sur la carte. N'invente jamais une heure.`,
+      info: `${found.summary}\n\nLa carte de l'eau est à l'écran : ne la décris pas. ${lieu ? `Ta première phrase répond oui ou non : il y a de l'eau ou pas à « ${lieu} », puis quand elle revient ou sera coupée ; une ou deux phrases courtes en tout, rien d'autre (pas d'actualité, pas de conseil) ;` : "Demande-lui seulement son village, en une courte question ;"} les heures comme à l'oral, jamais un numéro de secteur. Si ce lieu n'est pas dans ces informations, dis que le planning officiel n'en parle pas et qu'elle peut le chercher sur la carte. N'invente jamais une heure.`,
     });
   }
   const [food, barge] = await Promise.all([canOrderFood(user).catch(() => false), canBuyBargeTickets(user).catch(() => false)]);

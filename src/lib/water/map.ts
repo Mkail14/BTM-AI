@@ -53,9 +53,10 @@ function sectorDetail(planning: WaterPlanning, sector: string, now: number): { s
   const until = s.next ? sayWhen(s.next.at, now) : null;
   if (s.state === "eau") {
     const arriving = s.arriving ? "L'eau revient (la SMAE ouvre entre 10 h et 12 h, elle peut tarder à arriver). " : "";
-    return { state: "eau", detail: `${arriving}De l'eau${until ? ` jusqu'à ${until} (coupure entre 16 h et 18 h)` : ""}.` };
+    // Plage habituelle seulement si elle colle à l'heure du planning (2026-12-02 : « retour à 7 h (entre 10 h et 12 h) »).
+    return { state: "eau", detail: `${arriving}De l'eau${until ? ` jusqu'à ${until}${until.endsWith(" 16 h") ? " (coupure entre 16 h et 18 h)" : ""}` : ""}.` };
   }
-  return { state: "coupee", detail: `Pas d'eau${until ? `, retour prévu ${until} (entre 10 h et 12 h)` : ""}.` };
+  return { state: "coupee", detail: `Pas d'eau${until ? `, retour prévu ${until}${until.endsWith(" 10 h") ? " (entre 10 h et 12 h)" : ""}` : ""}.` };
 }
 
 /** La carte à l'instant `now` (ms), à partir du planning validé (ou null) et des alertes. */
@@ -126,14 +127,21 @@ export function namedSpots(map: WaterMapData, message: string): WaterSpot[] {
 export function waterSummary(map: WaterMapData, message: string): string {
   if (!map.period) return "Carte de l'eau : aucun planning officiel de la SMAE pour aujourd'hui. Tu ne sais pas où il y a de l'eau : dis-le, et donne le numéro de la SMAE (02 69 61 11 42).";
   const named = namedSpots(map, message);
-  const lines = [
-    `Carte de l'eau (planning officiel de la SMAE, du ${map.period.from} au ${map.period.to}, calculé maintenant) :`,
-    ...[...new Set(map.spots.filter((s) => s.sector).map((s) => s.sector!))].sort().map((id) => {
-      const one = map.spots.find((s) => s.sector === id && !s.detail.startsWith("Coupure annoncée"))!;
-      return `- Secteur ${id} : ${one?.detail ?? ""}`;
-    }),
-    ...(named.length ? ["Lieux nommés par la personne :", ...named.slice(0, 8).map((s) => `- ${s.name}${s.sector ? ` (secteur ${s.sector})` : ""} : ${s.detail}`)] : []),
-    "Les heures sont celles du planning : l'eau peut arriver plus tard selon le quartier. Fuite d'eau : SMAE au 02 69 61 11 42.",
-  ];
+  const source = `planning officiel de la SMAE, du ${map.period.from} au ${map.period.to}, calculé maintenant`;
+  // Lieu demandé : sa réponse seule, en premier. 2026-12-02 : avec les quatre secteurs de l'île avant, Tamilya
+  // parlait de tout sans dire si la personne avait de l'eau.
+  const lines = named.length
+    ? [
+        `RÉPONSE À DONNER (${source}) :`,
+        ...named.slice(0, 8).map((s) => `- ${s.name}${s.sector ? ` (secteur ${s.sector})` : ""} : ${s.detail}`),
+      ]
+    : [
+        `Carte de l'eau (${source}). La personne n'a nommé aucun lieu connu : demande-lui son village. État par secteur :`,
+        ...[...new Set(map.spots.filter((s) => s.sector).map((s) => s.sector!))].sort().map((id) => {
+          const one = map.spots.find((s) => s.sector === id && !s.detail.startsWith("Coupure annoncée"))!;
+          return `- Secteur ${id} : ${one?.detail ?? ""}`;
+        }),
+      ];
+  lines.push("Les heures sont celles du planning : l'eau peut arriver plus tard selon le quartier. Fuite d'eau : SMAE au 02 69 61 11 42.");
   return lines.join("\n");
 }
