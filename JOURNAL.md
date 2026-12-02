@@ -3,7 +3,7 @@
 Ce journal raconte la construction du site : ce qui a été fait, quand, et surtout **pourquoi**.
 Il est mis à jour après chaque commit.
 
-**Dernier commit noté : `1ed5736` (2026-12-02, eau au vocal)**
+**Dernier commit noté : `a8debed` (2026-12-02, develop mis sur main)**
 
 Comment le tenir :
 - après chaque commit, ajouter une ligne datée en haut de la partie « Journal » : ce qui change et pourquoi ;
@@ -142,6 +142,8 @@ Comment le tenir :
 ---
 
 ## Journal (le plus récent en haut)
+
+- **2026-12-02** — Mise en ligne : develop envoyé et fusionné dans main (`a8debed`), à la demande de l’utilisateur. Part en ligne l’eau au vocal (`1ed5736`) et le guide pas à pas de /developpeurs (`d611b0b`). Les changements non commités du carnet de Tamilya ne sont pas inclus.
 
 - **2026-12-02** — Eau au vocal : Tamilya dit enfin s'il y a de l'eau quand on lui parle. Signalé par l'utilisateur : à l'écrit elle répondait, à l'oral jamais. Causes : le planning SMAE n'était lu qu'à l'écrit (`!body.voice` dans le contrôleur du chat), et le vocal en direct n'avait aucun bouton pour l'eau. Maintenant : vocal classique, le planning est lu et une consigne orale (sans carte, heures dites à l'oral, jamais de numéro de secteur) remplace celle de la carte ; vocal en direct, nouveau bouton `eau_courante(lieu)`, déclaré seulement pour les comptes qui ont l'eau, qui ajoute la carte de l'eau dans la conversation et renvoie le planning à dire. Les changements en cours du carnet de Tamilya, dans les mêmes fichiers, sont laissés hors du commit. Vérifié : types, lint, nouveau test `tests/eau-vocal.test.ts` ; toute la suite passe sauf « routes de l'API », déjà en échec avant. Pas essayé à la voix. (`1ed5736` sur develop)
 - **2026-11-29** — Page /developpeurs : guide pas à pas (règles, accès, widget ou API), façon Apple. Commit fait sans moi, noté au rattrapage du 2026-12-02. (`d611b0b` sur develop)
