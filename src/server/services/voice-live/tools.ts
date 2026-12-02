@@ -20,7 +20,7 @@ import { blockContent, combinedBlock, type CombinedPart } from "@/lib/voice-live
 
 export type LiveToolName = "reserver_code" | "commander_repas" | "ticket_barge" | "devis_btm" | "attestation_hebergement" | "tableau_combine";
 
-export type LiveAccess = { food: boolean; barge: boolean };
+export type LiveAccess = { food: boolean; barge: boolean; water?: boolean };
 
 const text = (description: string) => ({ type: "STRING", description });
 
@@ -182,6 +182,19 @@ export function liveToolDeclarations(access: LiveAccess) {
         properties: { zone: { type: "STRING", enum: ["ocean-indien", "monde"], description: "« ocean-indien » (autour de Mayotte, par défaut) ou « monde » (tous les cyclones de la Terre)." } },
       },
     },
+    ...(access.water
+      ? [
+          {
+            name: "eau_courante",
+            description:
+              "Dit s'il y a de l'eau courante en ce moment dans un village ou un quartier de Mayotte, et quand elle revient ou sera coupée, d'après le planning officiel des tours d'eau de la SMAE ; la carte de l'eau s'ouvre aussi à l'écran. À appeler dès que la personne parle d'eau au robinet, de coupure ou de tour d'eau (« y a de l'eau à Koungou ? », « et à Trévani ? »), avant de répondre, sans rien inventer.",
+            parameters: {
+              type: "OBJECT",
+              properties: { lieu: text("Le village, le quartier ou la commune dans ses mots (ex. « Koungou », « Trévani »), même dit juste avant ; vide si elle n'en a dit aucun.") },
+            },
+          },
+        ]
+      : []),
     {
       name: "videos_youtube",
       description:

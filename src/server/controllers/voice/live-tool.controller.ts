@@ -6,6 +6,8 @@ import { canUse } from "@/server/services/site/features";
 import { consumeRateLimits, RATE_LIMIT_POLICIES } from "@/server/middlewares/rate-limit";
 import { canBuyBargeTickets } from "@/server/services/barge/access";
 import { cycloneBlock } from "@/lib/cyclone/intent";
+import { waterBlock } from "@/lib/water/intent";
+import { waterContext } from "@/server/services/water/context";
 import { canOrderFood } from "@/server/services/food/access";
 import { getRecentMessages } from "@/server/models/conversations.model";
 import { readingSpec, readingText, READING_BLOCK, type ReadingMode } from "@/lib/lecture/intent";
@@ -163,6 +165,17 @@ export async function POST(request: NextRequest) {
       info: said
         ? `${said}\n\nLa carte est à l'écran. ${world}Dis en une ou deux phrases ce qui est sûr, ce qui est prévu et à quel point c'est probable pour Mayotte ; un effet (pluie, vent, mer) seulement si un journal le dit, en le nommant.`
         : "La carte est à l'écran, mais les données des cyclones ne répondent pas : dis-le simplement.",
+    });
+  }
+  // Eau courante : la carte de l'eau s'ajoute à la conversation, et Tamilya dit le planning de la SMAE à voix haute.
+  if (parsed.data.name === "eau_courante") {
+    if (!(await canUse(user, "eau"))) return NextResponse.json({ error: "Ce bouton n'est pas disponible pour ce compte." }, { status: 404 });
+    const lieu = String(parsed.data.args.lieu ?? "").trim().slice(0, 120);
+    const found = await Promise.race([waterContext(lieu || "eau"), new Promise<null>((resolve) => setTimeout(() => resolve(null), VOICE_INFO_WAIT_MS))]).catch(() => null);
+    if (!found) return NextResponse.json({ info: "Le planning de l'eau ne répond pas pour l'instant : dis-le simplement, sans inventer." });
+    return NextResponse.json({
+      trip: waterBlock(found.place).trim(),
+      info: `${found.summary}\n\nLa carte de l'eau est à l'écran. Dis en une ou deux phrases courtes, pour ${lieu ? `« ${lieu} »` : "l'essentiel (puis demande-lui son village)"}, s'il y a de l'eau maintenant et quand elle revient ou sera coupée ; les heures comme à l'oral, jamais un numéro de secteur. Si ce lieu n'est pas dans ces informations, dis que le planning officiel n'en parle pas et qu'elle peut le chercher sur la carte. N'invente jamais une heure.`,
     });
   }
   const [food, barge] = await Promise.all([canOrderFood(user).catch(() => false), canBuyBargeTickets(user).catch(() => false)]);

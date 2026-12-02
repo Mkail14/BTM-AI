@@ -754,6 +754,17 @@ export function buildSystemPrompt(
   if (context.cyclone && !context.site && !context.voice) {
     sections.push(
       [
+  // Eau courante demandée au vocal : pas de carte, Tamilya dit le planning à voix haute.
+  if (context.water && !context.site && context.voice) {
+    sections.push(
+      [
+        "POUR CE MESSAGE : la personne veut savoir s'il y a de l'eau courante (tours d'eau de la SMAE). Tu lui parles à voix haute : pas de carte, pas de bloc, pas de liste.",
+        context.water.summary,
+        "Réponds en une ou deux phrases courtes avec ces informations seulement : pour le lieu demandé, s'il y a de l'eau maintenant et quand elle revient ou sera coupée ; sans lieu, demande-lui son village. Dis les heures comme on les dit à l'oral (« dix-huit heures »), jamais un numéro de secteur.",
+        "Tu n'inventes jamais une heure : si son lieu n'est pas dans ces informations, dis que le planning officiel n'en parle pas. Quand un planning est donné ci-dessus, tu L'AS : ne dis jamais que tu n'y as pas accès. Le numéro de la SMAE sert seulement pour une fuite.",
+      ].join("\n"),
+    );
+  }
         context.cyclone === "monde"
           ? "POUR CE MESSAGE : la personne veut voir les cyclones ailleurs dans le monde, pas seulement autour de Mayotte. Tu as aussi « Cyclones dans le reste du monde » dans les informations du moment : parle de ceux-là (leur nom, leur océan), en disant qu'ils sont trop loin pour toucher Mayotte. Ne dis jamais « aucun cyclone » s'il y en a ailleurs."
           : "POUR CE MESSAGE : la personne veut savoir s'il y a des cyclones (en cours ou en formation).",
