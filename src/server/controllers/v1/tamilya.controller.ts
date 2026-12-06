@@ -28,6 +28,8 @@ import { getClientIp, hashIdentifier } from "@/server/middlewares/request";
  * Photo jointe (champ image, non documenté) : réservée aux codes listés dans TAMILYA_IMAGE_KEYS
  * (identifiants de developer_keys séparés par des virgules, aujourd'hui seulement Mario House).
  * Pour tous les autres codes, le champ image est refusé comme n'importe quel champ inconnu.
+ * Même règle pour la réponse en direct (champ stream, non documenté) : NDJSON
+ * {"type":"delta","text"} … puis {"type":"done"} ou {"type":"error","error"}, pour que l'app parle dès la 1re phrase.
  */
 
 /**
@@ -37,6 +39,8 @@ import { getClientIp, hashIdentifier } from "@/server/middlewares/request";
 const IMAGE_MAX_BYTES = Math.min(CHAT_ATTACHMENT_MAX_BYTES, 3 * 1024 * 1024);
 const IMAGE_MAX_CHARS = Math.ceil(IMAGE_MAX_BYTES / 3) * 4 + 64;
 const IMAGE_PATTERN = /^data:(image\/(?:jpeg|png|webp));base64,([A-Za-z0-9+/]+={0,2})$/;
+/** Enregistrement vocal joint (même taille max) : Tamilya l'écoute, par exemple pour le transcrire. */
+const AUDIO_PATTERN = /^data:(audio\/(?:wav|mpeg|mp4|aac|ogg|flac));base64,([A-Za-z0-9+/]+={0,2})$/;
 
 const MAX_BODY_BYTES = 64 * 1024;
 
@@ -55,6 +59,10 @@ const requestSchema = z.strictObject({
   mission: z.string().trim().max(2000).optional(),
   /** Photo jointe au dernier message (data URL base64 : JPEG, PNG ou WebP). */
   image: z.string().max(IMAGE_MAX_CHARS).regex(IMAGE_PATTERN).optional(),
+  /** Enregistrement vocal joint au dernier message (data URL base64 : WAV, MP3, AAC, OGG, FLAC). */
+  audio: z.string().max(IMAGE_MAX_CHARS).regex(AUDIO_PATTERN).optional(),
+  /** Réponse envoyée au fil de l'eau (NDJSON) au lieu d'un seul bloc. */
+  stream: z.boolean().optional(),
 });
 
 const INTRO = `Tu es {name}, l'assistante créée par GROUPE BTM pour Mayotte. Ici, tu réponds dans l'application d'un développeur
@@ -147,7 +155,11 @@ export async function POST(request: NextRequest) {
   }
   const parsed = requestSchema.safeParse(json);
   // Champ image envoyé par un code non autorisé : refusé comme un champ inconnu.
-  if (!parsed.success || (parsed.data.image && !imagesAllowed)) {
+  if (
+    !parsed.success ||
+    ((parsed.data.image || parsed.data.audio || parsed.data.stream !== undefined) && !imagesAllowed) ||
+    (parsed.data.image && parsed.data.audio)
+  ) {
     flow.step("guard", false, "requête invalide");
     return fail(400, "invalid_request");
   }
@@ -176,6 +188,14 @@ export async function POST(request: NextRequest) {
       return fail(400, "invalid_request");
     }
     question.attachment = { name: "photo", mimeType, data };
+  }
+  if (parsed.data.audio) {
+    const [, mimeType, data] = AUDIO_PATTERN.exec(parsed.data.audio) ?? [];
+    if (!mimeType || !data) {
+      flow.step("guard", false, "audio invalide");
+      return fail(400, "invalid_request");
+    }
+    question.attachment = { name: "vocal", mimeType, data };
   }
   flow.step("guard", true);
 
@@ -221,8 +241,8 @@ export async function POST(request: NextRequest) {
   let text = "";
   // Réponse plutôt courte, secours automatique d'une API à l'autre.
   let answeredBy: string | null = null;
-  try {
-    for await (const chunk of ai.provider.stream({
+  const generate = () =>
+    ai.provider.stream({
       system,
       messages,
       persona: true,
@@ -233,7 +253,45 @@ export async function POST(request: NextRequest) {
         if (!error) answeredBy = slotId;
         flow.step(`model-${slotId}`, !error, error ? (AI_ERROR_LABELS[error] ?? error) : undefined);
       },
-    })) {
+    });
+
+  // Réponse en direct (codes autorisés) : chaque morceau part dès qu'il arrive. Le filet d'identité est
+  // vérifié sur le texte déjà écrit avant chaque envoi : au premier écart, la réponse s'arrête.
+  if (parsed.data.stream) {
+    const encoder = new TextEncoder();
+    const line = (o: unknown) => encoder.encode(`${JSON.stringify(o)}\n`);
+    const body = new ReadableStream<Uint8Array>({
+      async start(controller) {
+        try {
+          for await (const chunk of generate()) {
+            if (chunk.type !== "text" || !chunk.text) continue;
+            text += chunk.text;
+            if (replyBreaksIdentity(text)) {
+              flow.step("output", false, "identité protégée");
+              controller.enqueue(line({ type: "error", error: "identity_protected" }));
+              controller.close();
+              return;
+            }
+            controller.enqueue(line({ type: "delta", text: chunk.text }));
+          }
+          flow.step("output", Boolean(text.trim()), text.trim() ? undefined : "réponse vide");
+          controller.enqueue(line(text.trim() ? { type: "done" } : { type: "error", error: "provider_error" }));
+        } catch (error) {
+          const code = error instanceof AIProviderError ? error.code : "unavailable";
+          console.error(`[api-dev] Erreur des API de BTM (${code}) pour le code ${developerKey.id}`);
+          if (answeredBy) flow.step("output", false, code === "aborted" ? "appel interrompu" : "réponse interrompue");
+          controller.enqueue(line({ type: "error", error: code === "aborted" ? "aborted" : "provider_error" }));
+        }
+        controller.close();
+      },
+    });
+    return new Response(body, {
+      headers: { "Content-Type": "application/x-ndjson; charset=utf-8", "Cache-Control": "no-store", "X-Accel-Buffering": "no" },
+    });
+  }
+
+  try {
+    for await (const chunk of generate()) {
       if (chunk.type === "text") text += chunk.text;
     }
   } catch (error) {
