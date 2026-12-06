@@ -8,6 +8,7 @@ import { startFlowTrace } from "@/server/services/ai/flow-trace";
 import { DEFAULT_PERSONALITY } from "@/lib/ai/personalities";
 import { loadPersonalityInstructions } from "@/server/services/ai/personality-store";
 import { CHAT_LIMITS } from "@/lib/chat/limits";
+import { CHAT_ATTACHMENT_MAX_BYTES } from "@/lib/chat/attachment";
 import type { ChatTurn } from "@/lib/chat/types";
 import { getDeveloperStatus, suspendForIdentity } from "@/server/services/developers/accounts";
 import { findIdentityViolation, IDENTITY_INSTRUCTIONS, replyBreaksIdentity } from "@/lib/developers/identity";
@@ -24,9 +25,24 @@ import { getClientIp, hashIdentifier } from "@/server/middlewares/request";
  * Les consignes et le vocabulaire ne sont jamais renvoyés, seulement la réponse.
  * Accès réservé aux développeurs engagés à garder l'identité de Tamilya. Une mission peut être confiée à
  * Tamilya ; la renommer (mission ou description) bloque la requête et suspend le compte.
+ * Photo jointe (champ image, non documenté) : réservée aux codes listés dans TAMILYA_IMAGE_KEYS
+ * (identifiants de developer_keys séparés par des virgules, aujourd'hui seulement Mario House).
+ * Pour tous les autres codes, le champ image est refusé comme n'importe quel champ inconnu.
  */
 
+/**
+ * Photo jointe : « data:image/jpeg;base64,… » (JPEG, PNG ou WebP), 3 Mo au plus une fois décodée
+ * (moins que les 4 Mo du chat : Vercel refuse les requêtes de plus de 4,5 Mo, base64 compris).
+ */
+const IMAGE_MAX_BYTES = Math.min(CHAT_ATTACHMENT_MAX_BYTES, 3 * 1024 * 1024);
+const IMAGE_MAX_CHARS = Math.ceil(IMAGE_MAX_BYTES / 3) * 4 + 64;
+const IMAGE_PATTERN = /^data:(image\/(?:jpeg|png|webp));base64,([A-Za-z0-9+/]+={0,2})$/;
+
 const MAX_BODY_BYTES = 64 * 1024;
+
+/** Codes développeurs autorisés à joindre une photo (Mario House). */
+const imageKeys = () =>
+  new Set((process.env.TAMILYA_IMAGE_KEYS ?? "").split(",").map((k) => k.trim()).filter(Boolean));
 
 const requestSchema = z.strictObject({
   messages: z
@@ -37,6 +53,8 @@ const requestSchema = z.strictObject({
   context: z.string().trim().max(8000).optional(),
   /** Rôle, sujet, ton confiés à Tamilya ; jamais son nom, son shimaoré ni sa personnalité. */
   mission: z.string().trim().max(2000).optional(),
+  /** Photo jointe au dernier message (data URL base64 : JPEG, PNG ou WebP). */
+  image: z.string().max(IMAGE_MAX_CHARS).regex(IMAGE_PATTERN).optional(),
 });
 
 const INTRO = `Tu es {name}, l'assistante créée par GROUPE BTM pour Mayotte. Ici, tu réponds dans l'application d'un développeur
@@ -114,8 +132,9 @@ export async function POST(request: NextRequest) {
     return fail(503, "unavailable");
   }
 
+  const imagesAllowed = imageKeys().has(developerKey.id);
   const raw = await request.text();
-  if (raw.length > MAX_BODY_BYTES) {
+  if (raw.length > MAX_BODY_BYTES + (imagesAllowed ? IMAGE_MAX_CHARS : 0)) {
     flow.step("guard", false, "message trop lourd");
     return fail(413, "invalid_request");
   }
@@ -127,7 +146,8 @@ export async function POST(request: NextRequest) {
     return fail(400, "invalid_request");
   }
   const parsed = requestSchema.safeParse(json);
-  if (!parsed.success) {
+  // Champ image envoyé par un code non autorisé : refusé comme un champ inconnu.
+  if (!parsed.success || (parsed.data.image && !imagesAllowed)) {
     flow.step("guard", false, "requête invalide");
     return fail(400, "invalid_request");
   }
@@ -147,6 +167,15 @@ export async function POST(request: NextRequest) {
   if (!question) {
     flow.step("guard", false, "aucun message");
     return fail(400, "invalid_request");
+  }
+  // Photo jointe : lue par Tamilya avec la dernière question seulement.
+  if (parsed.data.image) {
+    const [, mimeType, data] = IMAGE_PATTERN.exec(parsed.data.image) ?? [];
+    if (!mimeType || !data) {
+      flow.step("guard", false, "image invalide");
+      return fail(400, "invalid_request");
+    }
+    question.attachment = { name: "photo", mimeType, data };
   }
   flow.step("guard", true);
 
@@ -197,7 +226,8 @@ export async function POST(request: NextRequest) {
       system,
       messages,
       persona: true,
-      maxOutputTokens: Math.min(ai.config.maxOutputTokens, 1024),
+      // Photo lue (emploi du temps, document) : la réponse peut être plus longue.
+      maxOutputTokens: Math.min(ai.config.maxOutputTokens, question.attachment ? 2048 : 1024),
       signal: AbortSignal.any([request.signal, AbortSignal.timeout(Math.min(ai.config.timeoutMs, 40_000))]),
       onAttempt: (slotId, error) => {
         if (!error) answeredBy = slotId;

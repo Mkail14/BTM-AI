@@ -3,7 +3,7 @@
 Ce journal raconte la construction du site : ce qui a été fait, quand, et surtout **pourquoi**.
 Il est mis à jour après chaque commit.
 
-**Dernier commit noté : `7e4c40d` (2026-12-02, eau : réponse oui ou non)**
+**Dernier commit noté : `ecd50ae` (2026-12-02, develop mis sur main)**
 
 Comment le tenir :
 - après chaque commit, ajouter une ligne datée en haut de la partie « Journal » : ce qui change et pourquoi ;
@@ -143,7 +143,9 @@ Comment le tenir :
 
 ## Journal (le plus récent en haut)
 
-- **2026-12-02** — Eau : Tamilya répond enfin oui ou non. Signalé par l'utilisateur après la mise en ligne : à l'écrit comme au vocal, « il dit que du blabla et affiche le tableau ». Le planning lu était bon (Koungou : pas d'eau, retour demain 10 h). Causes : les articles des journaux sur le lieu nommé (agression à Kawéni, cyberattaque de la BRED…) et la recherche internet arrivaient avec le planning ; le résumé commençait par les 4 secteurs de l'île et donnait le lieu demandé à la fin. Maintenant : question sur l'eau, ni journaux, ni recherche internet ; lieu nommé, sa réponse seule en premier (« RÉPONSE À DONNER ») ; sans lieu, les secteurs et « demande-lui son village » ; consigne : la première phrase répond oui ou non, puis jusqu'à quand (écrit, vocal, vocal en direct) ; les plages fixes « entre 10 h et 12 h » et « entre 16 h et 18 h » ne s'ajoutent plus quand l'heure du planning est autre. Vérifié : types, lint, nouveau test dans `tests/eau.test.ts`, résumé relu sur le vrai planning ; pas essayé avec Gemini (pas de clé en local). (`7e4c40d` sur develop, pas encore envoyé)
+- **2026-12-02** — Mise en ligne : develop envoyé et fusionné dans main (`ecd50ae`), à la demande de l’utilisateur. Part en ligne la réponse oui ou non sur l’eau (`7e4c40d`). Les changements non commités du carnet de Tamilya ne sont pas inclus.
+
+- **2026-12-02** — Eau : Tamilya répond enfin oui ou non. Signalé par l'utilisateur après la mise en ligne : à l'écrit comme au vocal, « il dit que du blabla et affiche le tableau ». Le planning lu était bon (Koungou : pas d'eau, retour demain 10 h). Causes : les articles des journaux sur le lieu nommé (agression à Kawéni, cyberattaque de la BRED…) et la recherche internet arrivaient avec le planning ; le résumé commençait par les 4 secteurs de l'île et donnait le lieu demandé à la fin. Maintenant : question sur l'eau, ni journaux, ni recherche internet ; lieu nommé, sa réponse seule en premier (« RÉPONSE À DONNER ») ; sans lieu, les secteurs et « demande-lui son village » ; consigne : la première phrase répond oui ou non, puis jusqu'à quand (écrit, vocal, vocal en direct) ; les plages fixes « entre 10 h et 12 h » et « entre 16 h et 18 h » ne s'ajoutent plus quand l'heure du planning est autre. Vérifié : types, lint, nouveau test dans `tests/eau.test.ts`, résumé relu sur le vrai planning ; pas essayé avec Gemini (pas de clé en local). (`7e4c40d` sur develop)
 
 - **2026-12-02** — Mise en ligne : develop envoyé et fusionné dans main (`a8debed`), à la demande de l’utilisateur. Part en ligne l’eau au vocal (`1ed5736`) et le guide pas à pas de /developpeurs (`d611b0b`). Les changements non commités du carnet de Tamilya ne sont pas inclus.
 
