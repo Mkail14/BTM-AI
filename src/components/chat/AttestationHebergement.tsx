@@ -2,7 +2,7 @@
 
 import { useContext, useEffect, useId, useRef, useState, type ChangeEvent } from "react";
 import { boardDone } from "@/lib/voice-live/stage";
-import { checkFields, EMPTY_FIELDS, todayMayotte, type AttestationFields } from "@/lib/attestation/fields";
+import { checkFields, CIVILITES, EMPTY_FIELDS, MODELES, todayMayotte, type AttestationFields, type Modele } from "@/lib/attestation/fields";
 import { readOwnInfo, SIGNATURE_HELP_EVENT } from "@/lib/attestation/intent";
 import { pdfBase64 } from "@/lib/attestation/pdf-base64";
 import { applyPrefill, type AttestationPrefill } from "@/lib/attestation/prefill";
@@ -22,7 +22,7 @@ declare global {
 const PERSONA = "var(--persona,var(--accent))";
 
 type Person = "hebergeant" | "heberge";
-type Step = "role" | "form" | "signatures" | "rappel" | "papier" | "done" | "moved";
+type Step = "modele" | "role" | "form" | "signatures" | "rappel" | "papier" | "done" | "moved";
 type Signature = CleanSignature;
 
 const PERSON_LABEL: Record<Person, string> = { hebergeant: "L'hébergeant", heberge: "La personne hébergée" };
@@ -31,6 +31,7 @@ const PROBLEMS = SIGNATURE_PROBLEMS;
 
 /** Formulaire rempli, repris par le bloc qui revient sous l'explication. Reste sur l'appareil, en mémoire. */
 let filled: AttestationFields | null = null;
+let filledModele: Modele = "gratuit";
 
 type TextKey = Exclude<keyof AttestationFields, "civilite">;
 
@@ -46,7 +47,11 @@ export function AttestationHebergement({ resume = false, mode = "" }: { resume?:
   const ownSide = wantsOwn ? (own?.role ?? null) : null;
   const uid = useId();
   const [fields, setFields] = useState<AttestationFields>(() => (resume && filled) || { ...EMPTY_FIELDS, faitLe: todayMayotte() });
-  const [step, setStep] = useState<Step>(resume && filled ? "signatures" : wantsOwn && !ownSide ? "role" : "form");
+  // On choisit d'abord le modèle ; la suite (signatures) reprend celui déjà choisi.
+  const [step, setStep] = useState<Step>(resume && filled ? "signatures" : "modele");
+  const [modele, setModele] = useState<Modele>(() => (resume && filled ? filledModele : "gratuit"));
+  /** Qui signe dans l'appli : le modèle classique n'a que la signature de l'hébergeant. */
+  const signers: Person[] = modele === "classique" ? ["hebergeant"] : ["hebergeant", "heberge"];
   const [role, setRole] = useState<Person | null>(ownSide);
   const [fromAccount, setFromAccount] = useState(false);
   /** Ce que le compte connaît déjà, seulement si la personne a demandé ses infos. */
@@ -104,9 +109,9 @@ export function AttestationHebergement({ resume = false, mode = "" }: { resume?:
     });
   };
 
-  const errors = checkFields(fields, todayMayotte());
+  const errors = checkFields(fields, todayMayotte(), modele);
   const edit = (key: keyof AttestationFields, value: string) => setFields((f) => ({ ...f, [key]: value }));
-  const bothSigned = Boolean(signatures.hebergeant && signatures.heberge);
+  const allSigned = signers.every((person) => signatures[person]);
   const nameOf = (person: Person) =>
     (person === "hebergeant" ? `${fields.hebergeantPrenom} ${fields.hebergeantNom}` : `${fields.hebergePrenom} ${fields.hebergeNom}`).trim();
 
@@ -129,22 +134,24 @@ export function AttestationHebergement({ resume = false, mode = "" }: { resume?:
 
   /** paper : document sans signature, à imprimer et à signer à la main par chacun. */
   const build = async (paper = false) => {
-    const signed = signatures.hebergeant && signatures.heberge && confirmed.hebergeant && confirmed.heberge;
+    const signed = signers.every((person) => signatures[person] && confirmed[person]);
     if (!paper && !signed) return;
     setBuilding(true);
     setBuildError(false);
     try {
       // Bibliothèque PDF chargée seulement ici : elle est lourde et sert rarement.
       const { attestationFileName, buildAttestationPdf } = await import("@/lib/attestation/pdf");
+      const heberge = modele === "gratuit" ? signatures.heberge?.bytes : undefined;
       const bytes = await buildAttestationPdf(
         fields,
-        paper || !signatures.hebergeant || !signatures.heberge ? undefined : { hebergeant: signatures.hebergeant.bytes, heberge: signatures.heberge.bytes },
+        paper || !signed || !signatures.hebergeant ? undefined : { hebergeant: signatures.hebergeant.bytes, heberge },
+        modele,
       );
       const blob = new Blob([new Uint8Array(bytes)], { type: "application/pdf" });
       if (fileUrl.current) URL.revokeObjectURL(fileUrl.current);
       fileUrl.current = URL.createObjectURL(blob);
       const created = { url: fileUrl.current, name: attestationFileName(fields), blob };
-      const version = JSON.stringify([fields, paper, signatures.hebergeant?.url, signatures.heberge?.url]);
+      const version = JSON.stringify([modele, fields, paper, signatures.hebergeant?.url, signatures.heberge?.url]);
       setFile(created);
       setOnPaper(paper);
       if (bankedVersion.current !== version) setBanked(null);
@@ -184,7 +191,9 @@ export function AttestationHebergement({ resume = false, mode = "" }: { resume?:
     if (!file) return;
     setMail({ status: "sending" });
     // Pas la version papier : signée dans l'appli par les deux personnes (le mail le dit).
-    const response = await fetch(`/api/attestation/email${onPaper ? "" : "?signee=1"}`, { method: "POST", headers: { "Content-Type": "application/pdf" }, body: file.blob }).catch(() => null);
+    const query = new URLSearchParams(onPaper ? {} : { signee: "1" });
+    if (modele === "classique") query.set("modele", "classique");
+    const response = await fetch(`/api/attestation/email${query.size ? `?${query}` : ""}`, { method: "POST", headers: { "Content-Type": "application/pdf" }, body: file.blob }).catch(() => null);
     const data = (await response?.json().catch(() => null)) as { to?: string; error?: string } | null | undefined;
     if (response?.ok) setMail({ status: "sent", text: `Envoyée à ${data?.to}` });
     else setMail({ status: "error", text: data?.error ?? "Le mail n'est pas parti. Réessaie." });
@@ -232,10 +241,35 @@ export function AttestationHebergement({ resume = false, mode = "" }: { resume?:
     </section>
   );
 
-  if (step === "role") {
+  if (step === "modele") {
     return shell(
       <>
         {header("Attestation d'hébergement")}
+        <div className="booking-step space-y-2 p-4">
+          <p className="font-medium">Choisis ton modèle</p>
+          {MODELES.map((m) => (
+            <button
+              key={m.id}
+              type="button"
+              onClick={() => {
+                setModele(m.id);
+                setStep(wantsOwn && !ownSide ? "role" : "form");
+              }}
+              className="w-full rounded-2xl border border-border px-4 py-3 text-left hover:bg-bg-subtle"
+            >
+              <span className="block font-medium">{m.titre}</span>
+              <span className="block text-xs text-fg-muted">{m.detail}</span>
+            </button>
+          ))}
+        </div>
+      </>,
+    );
+  }
+
+  if (step === "role") {
+    return shell(
+      <>
+        {header("Attestation d'hébergement", "modele")}
         <div className="booking-step space-y-2 p-4">
           <p className="font-medium">Dans cette attestation, tu es…</p>
           <button type="button" onClick={() => choose("heberge")} className="w-full rounded-full border border-border px-4 py-3 font-medium hover:bg-bg-subtle">
@@ -255,7 +289,7 @@ export function AttestationHebergement({ resume = false, mode = "" }: { resume?:
     const you = (person: Person) => (role === person ? " (toi)" : "");
     return shell(
       <>
-        {header("Attestation d'hébergement", wantsOwn ? "role" : undefined)}
+        {header(modele === "classique" ? "Attestation d'hébergement (classique)" : "Attestation d'hébergement (gratuit)", wantsOwn && !ownSide ? "role" : "modele")}
         <div className="grid grid-cols-2 gap-2 px-4 pt-3">
           {fromAccount ? <p className="col-span-2 text-xs text-fg-muted">Rempli avec ton compte : vérifie, puis complète ce qui manque.</p> : null}
           <p className="col-span-2 text-xs font-semibold tracking-wider text-fg-muted uppercase">La personne qui héberge{you("hebergeant")}</p>
@@ -271,7 +305,7 @@ export function AttestationHebergement({ resume = false, mode = "" }: { resume?:
           <fieldset className="col-span-2">
             <legend className="sr-only">Civilité</legend>
             <div className="flex gap-4">
-              {(["M.", "Mme"] as const).map((c) => (
+              {CIVILITES[modele].map((c) => (
                 <label key={c} className="flex items-center gap-2">
                   <input type="radio" name={`${uid}-civilite`} checked={fields.civilite === c} onChange={() => edit("civilite", c)} />
                   {c}
@@ -284,7 +318,9 @@ export function AttestationHebergement({ resume = false, mode = "" }: { resume?:
           {input("hebergePrenom", "Prénom", { full: "Prénom de la personne hébergée" })}
           {input("hebergeNaissanceDate", "Né(e) le", { type: "date", full: "Date de naissance de la personne hébergée" })}
           {input("hebergeNaissanceLieu", "À", { full: "Lieu de naissance de la personne hébergée" })}
-          {input("depuis", "Hébergé(e) depuis le", { type: "date", wide: true })}
+          {/* Un champ selon le modèle : la nationalité (classique) ou la date d'arrivée (gratuit). */}
+          {modele === "classique" ? <>{input("hebergeNationalite", "Nationalité", { wide: true, full: "Nationalité de la personne hébergée" })}</> : null}
+          {modele === "gratuit" ? <>{input("depuis", "Hébergé(e) depuis le", { type: "date", wide: true })}</> : null}
 
           <p className="col-span-2 mt-3 text-xs font-semibold tracking-wider text-fg-muted uppercase">Le document</p>
           {input("faitA", "Fait à")}
@@ -302,6 +338,7 @@ export function AttestationHebergement({ resume = false, mode = "" }: { resume?:
               if (signatureHelpSent.current) return setStep("signatures");
               signatureHelpSent.current = true;
               filled = fields;
+              filledModele = modele;
               // La conversation écrit l'explication et remet le bloc dessous ; ailleurs, on reste ici.
               const moved = !window.dispatchEvent(new Event(SIGNATURE_HELP_EVENT, { cancelable: true }));
               setStep(moved ? "moved" : "signatures");
@@ -320,7 +357,9 @@ export function AttestationHebergement({ resume = false, mode = "" }: { resume?:
           >
             Préparer pour signer à la main
           </button>
-          <p className="mt-2 text-center text-[11px] text-fg-muted">Ce modèle dit que l&apos;hébergement est gratuit. Rien n&apos;est envoyé ni gardé par Tamilya.</p>
+          <p className="mt-2 text-center text-[11px] text-fg-muted">
+            {modele === "classique" ? "Ce modèle est signé par l'hébergeant seul." : "Ce modèle dit que l'hébergement est gratuit."} Rien n&apos;est envoyé ni gardé par Tamilya.
+          </p>
         </div>
       </>,
     );
@@ -333,12 +372,15 @@ export function AttestationHebergement({ resume = false, mode = "" }: { resume?:
   if (step === "signatures") {
     return shell(
       <>
-        {header("Les deux signatures", "form")}
+        {header(signers.length > 1 ? "Les deux signatures" : "La signature de l'hébergeant", "form")}
         <div className="space-y-3 px-4 pt-3">
           <p className="text-xs text-fg-muted">
-            Chaque personne signe elle-même sur une feuille blanche, puis prend la signature en photo, de près et bien éclairée. Le fond est enlevé tout seul.
+            {signers.length > 1
+              ? "Chaque personne signe elle-même sur une feuille blanche, puis prend la signature en photo, de près et bien éclairée."
+              : "L'hébergeant signe lui-même ou elle-même sur une feuille blanche, puis prend la signature en photo, de près et bien éclairée."}{" "}
+            Le fond est enlevé tout seul.
           </p>
-          {(["hebergeant", "heberge"] as const).map((person) => {
+          {signers.map((person) => {
             const signature = signatures[person];
             const error = photoErrors[person];
             return (
@@ -373,7 +415,7 @@ export function AttestationHebergement({ resume = false, mode = "" }: { resume?:
           })}
         </div>
         <div className="p-4">
-          <button type="button" disabled={!bothSigned} className={primary} style={{ background: PERSONA }} onClick={() => setStep("rappel")}>
+          <button type="button" disabled={!allSigned} className={primary} style={{ background: PERSONA }} onClick={() => setStep("rappel")}>
             Continuer
           </button>
         </div>
@@ -392,7 +434,7 @@ export function AttestationHebergement({ resume = false, mode = "" }: { resume?:
               Faire ou utiliser une attestation fausse, ou signer à la place de quelqu&apos;un, est puni jusqu&apos;à 1 an de prison et 15 000 € d&apos;amende (article 441-7 du Code pénal).
             </p>
           </div>
-          {(["hebergeant", "heberge"] as const).map((person) => (
+          {signers.map((person) => (
             <label key={person} data-voice-never="" className="flex items-start gap-2 text-xs">
               <input
                 type="checkbox"
@@ -402,7 +444,7 @@ export function AttestationHebergement({ resume = false, mode = "" }: { resume?:
               />
               <span>
                 {person === "hebergeant"
-                  ? `${nameOf(person)} certifie héberger gratuitement ${nameOf("heberge")} à cette adresse, et a fait sa signature lui-même ou elle-même.`
+                  ? `${nameOf(person)} certifie héberger${modele === "gratuit" ? " gratuitement" : ""} ${nameOf("heberge")} à cette adresse, et a fait sa signature lui-même ou elle-même.`
                   : `${nameOf(person)} certifie être hébergé(e) gratuitement à cette adresse, et a fait sa signature lui-même ou elle-même.`}
               </span>
             </label>
@@ -416,7 +458,7 @@ export function AttestationHebergement({ resume = false, mode = "" }: { resume?:
           ) : null}
           <button
             type="button"
-            disabled={!confirmed.hebergeant || !confirmed.heberge || building}
+            disabled={!signers.every((person) => confirmed[person]) || building}
             className={primary}
             style={{ background: PERSONA }}
             onClick={() => void build()}
@@ -461,6 +503,7 @@ export function AttestationHebergement({ resume = false, mode = "" }: { resume?:
       {header("Vérifie ton attestation", "form")}
       <div className="booking-step space-y-2 p-4">
         <AttestationPreview
+          modele={modele}
           fields={fields}
           signatures={onPaper ? {} : { hebergeant: signatures.hebergeant?.url, heberge: signatures.heberge?.url }}
           names={{ hebergeant: nameOf("hebergeant"), heberge: nameOf("heberge") }}
@@ -487,7 +530,7 @@ export function AttestationHebergement({ resume = false, mode = "" }: { resume?:
             </p>
             <button
               type="button"
-              onClick={() => void saveToDocuments(file, JSON.stringify([fields, onPaper, signatures.hebergeant?.url, signatures.heberge?.url]))}
+              onClick={() => void saveToDocuments(file, JSON.stringify([modele, fields, onPaper, signatures.hebergeant?.url, signatures.heberge?.url]))}
               className="w-full rounded-full border border-border px-4 py-3 font-medium hover:bg-bg-subtle"
             >
               Réessayer de ranger dans Mes documents

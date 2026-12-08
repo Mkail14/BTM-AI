@@ -211,7 +211,11 @@ export function accountChangeEmail(email: string, change: AccountChange, ctx: Em
  * en pièce jointe. `signed` : signée dans l'appli par les deux personnes ; sinon
  * version papier, à signer à la main avant de la remettre.
  */
-export function attestationEmail(origin: string, { signed = false, at = new Date() }: { signed?: boolean; at?: Date } = {}) {
+export function attestationEmail(
+  origin: string,
+  { signed = false, hostOnly = false, at = new Date() }: { signed?: boolean; /** Modèle classique : seul l'hébergeant signe. */ hostOnly?: boolean; at?: Date } = {},
+) {
+  const signers = hostOnly ? "l'hébergeant" : "l'hébergeant et la personne hébergée";
   return render(
     signed ? "Votre attestation d'hébergement signée" : "Votre attestation d'hébergement à signer",
     {
@@ -221,12 +225,12 @@ export function attestationEmail(origin: string, { signed = false, at = new Date
       paragraphs: [
         "Bonjour,",
         signed
-          ? "Voici votre attestation d'hébergement **signée par l'hébergeant et la personne hébergée**, en pièce jointe au format PDF. Vous pouvez la remettre telle quelle, ou l'imprimer."
-          : "Voici votre attestation d'hébergement en pièce jointe, au format PDF. **Imprimez-la, puis faites-la signer à la main** par l'hébergeant et la personne hébergée avant de la remettre.",
+          ? `Voici votre attestation d'hébergement **signée par ${signers}**, en pièce jointe au format PDF. Vous pouvez la remettre telle quelle, ou l'imprimer.`
+          : `Voici votre attestation d'hébergement en pièce jointe, au format PDF. **Imprimez-la, puis faites-la signer à la main** par ${signers} avant de la remettre.`,
       ],
       details: [
         { label: "Document", value: "Attestation d'hébergement (PDF)" },
-        { label: "Signatures", value: signed ? "Hébergeant et hébergé" : "À faire à la main" },
+        { label: "Signatures", value: signed ? (hostOnly ? "Hébergeant" : "Hébergeant et hébergé") : "À faire à la main" },
         { label: "Envoyée le", value: formatWhen(at) },
       ],
       after: [

@@ -33,8 +33,10 @@ export async function POST(request: NextRequest) {
 
   // Signée dans l'appli par les deux personnes (dit par la page) : change seulement les mots du mail et le nom du fichier.
   const signed = request.nextUrl.searchParams.get("signee") === "1";
+  // Modèle classique : signé par l'hébergeant seul.
+  const hostOnly = request.nextUrl.searchParams.get("modele") === "classique";
   try {
-    await sendEmail(user.email, attestationEmail(siteOrigin(request.nextUrl.origin), { signed }), {
+    await sendEmail(user.email, attestationEmail(siteOrigin(request.nextUrl.origin), { signed, hostOnly }), {
       attachments: [{ filename: signed ? "attestation-hebergement-signee.pdf" : "attestation-hebergement.pdf", content: pdf, contentType: "application/pdf" }],
     });
     return NextResponse.json({ to: user.email }, { headers: NO_STORE });
