@@ -203,8 +203,11 @@ export function AttestationHebergement({ resume = false, mode = "" }: { resume?:
   const input = (key: TextKey, label: string, options: { type?: "text" | "date"; wide?: boolean; numeric?: boolean; full?: string } = {}) => {
     const id = `${uid}-${key}`;
     const error = touched ? errors[key] : undefined;
+    // Téléphone : une date (« jj/mm/aaaa » et l'icône du calendrier) est coupée dans une demi-largeur,
+    // et un lieu peut être long. Date et lieu y prennent toute la ligne ; côte à côte à partir de sm.
+    const phoneFull = options.type === "date" || key === "hebergeantNaissanceLieu" || key === "hebergeNaissanceLieu" || key === "faitA";
     return (
-      <label key={key} htmlFor={id} className={options.wide ? "col-span-2" : "min-w-0"}>
+      <label key={key} htmlFor={id} className={options.wide ? "col-span-2" : phoneFull ? "col-span-2 min-w-0 sm:col-span-1" : "min-w-0"}>
         <span className="block text-xs text-fg-muted">{label}</span>
         <input
           id={id}
@@ -215,7 +218,8 @@ export function AttestationHebergement({ resume = false, mode = "" }: { resume?:
           value={fields[key]}
           onChange={(e) => edit(key, e.target.value)}
           aria-invalid={Boolean(error)}
-          className="mt-1 w-full min-w-0 rounded-xl border border-border bg-bg px-3 py-2"
+          // Date vide sur iPhone : le champ s'aplatit sans hauteur minimale, et son texte se centre.
+          className="mt-1 block min-h-11 w-full max-w-full min-w-0 appearance-none rounded-xl border border-border bg-bg px-3 py-2 text-base [&::-webkit-date-and-time-value]:text-left"
         />
         {error ? <span className="mt-0.5 block text-[11px] text-danger">{error}</span> : null}
       </label>
@@ -289,7 +293,7 @@ export function AttestationHebergement({ resume = false, mode = "" }: { resume?:
     const you = (person: Person) => (role === person ? " (toi)" : "");
     return shell(
       <>
-        {header(modele === "classique" ? "Attestation d'hébergement (classique)" : "Attestation d'hébergement (gratuit)", wantsOwn && !ownSide ? "role" : "modele")}
+        {header(modele === "classique" ? "Attestation : classique" : "Attestation : gratuit", wantsOwn && !ownSide ? "role" : "modele")}
         <div className="grid grid-cols-2 gap-2 px-4 pt-3">
           {fromAccount ? <p className="col-span-2 text-xs text-fg-muted">Rempli avec ton compte : vérifie, puis complète ce qui manque.</p> : null}
           <p className="col-span-2 text-xs font-semibold tracking-wider text-fg-muted uppercase">La personne qui héberge{you("hebergeant")}</p>
