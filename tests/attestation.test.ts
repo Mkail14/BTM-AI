@@ -4,7 +4,7 @@ import { PDFDocument, StandardFonts } from "pdf-lib";
 import { buildSystemPrompt } from "@/lib/ai/system-prompt";
 import { attestationBlock, attestationOwnBlock, detectAttestation, ownRole, readOwnInfo, wantsOwnInfo } from "@/lib/attestation/intent";
 import { applyPrefill, splitAddressLine, splitDisplayName } from "@/lib/attestation/prefill";
-import { checkFields, dateFr, EMPTY_FIELDS, todayMayotte, type AttestationFields } from "@/lib/attestation/fields";
+import { checkFields, dateFr, EMPTY_FIELDS, fieldsOf, todayMayotte, type AttestationFields } from "@/lib/attestation/fields";
 import { attestationFileName, buildAttestationPdf, pdfText, splitAddress } from "@/lib/attestation/pdf";
 import { SIGNATURE_HELP, signaturesBlock } from "@/lib/attestation/intent";
 import { liveToolBlock } from "../src/server/services/voice-live/tools";
@@ -25,6 +25,7 @@ const FILLED: AttestationFields = {
   hebergePrenom: "Said",
   hebergeNaissanceDate: "2005-07-01",
   hebergeNaissanceLieu: "Sada",
+  hebergeNationalite: "",
   depuis: "2026-01-15",
   faitA: "Mamoudzou",
   faitLe: "2026-11-05",
@@ -71,7 +72,7 @@ describe("Attestation : champs", () => {
 
   it("exige chaque champ et refuse les dates fausses", () => {
     const errors = checkFields(EMPTY_FIELDS, "2026-11-05");
-    assert.equal(Object.keys(errors).length, Object.keys(EMPTY_FIELDS).length);
+    assert.equal(Object.keys(errors).length, fieldsOf("gratuit").length);
     const wrong = checkFields({ ...FILLED, codePostal: "976", depuis: "2027-01-01", hebergeNaissanceDate: "2026-02-31", faitLe: "2026-12-01" }, "2026-11-05");
     assert.equal(wrong.codePostal, "5 chiffres");
     assert.equal(wrong.depuis, "Date dans le futur");
@@ -81,6 +82,17 @@ describe("Attestation : champs", () => {
 
   it("refuse un hébergement avant la naissance", () => {
     assert.equal(checkFields({ ...FILLED, depuis: "2001-01-01" }, "2026-11-05").depuis, "Avant sa naissance");
+  });
+
+  it("modèle classique : demande la nationalité, pas la date d'arrivée", () => {
+    const classique = { ...FILLED, civilite: "Mlle" as const, depuis: "", hebergeNationalite: "Comorienne" };
+    assert.deepEqual(checkFields(classique, "2026-11-05", "classique"), {});
+    assert.equal(checkFields({ ...classique, hebergeNationalite: "" }, "2026-11-05", "classique").hebergeNationalite, "À remplir");
+    assert.equal(checkFields(EMPTY_FIELDS, "2026-11-05", "classique").depuis, undefined);
+  });
+
+  it("refuse « Mlle » sur le modèle gratuit, qui n'a que M. et Mme", () => {
+    assert.equal(checkFields({ ...FILLED, civilite: "Mlle" }, "2026-11-05").civilite, "À choisir");
   });
 
   it("écrit les dates comme le modèle, à l'heure de Mayotte", () => {
@@ -148,6 +160,15 @@ describe("Attestation : PDF", () => {
     const doc = await PDFDocument.load(bytes);
     assert.equal(doc.getPageCount(), 1);
     assert.equal(Math.round(doc.getPage(0).getHeight()), 842);
+  });
+
+  it("modèle classique : une page A4, avec ou sans la signature de l'hébergeant", async () => {
+    const classique = { ...FILLED, civilite: "Mlle" as const, hebergeNationalite: "Comorienne" };
+    for (const signatures of [undefined, { hebergeant: await png() }]) {
+      const doc = await PDFDocument.load(await buildAttestationPdf(classique, signatures, "classique"));
+      assert.equal(doc.getPageCount(), 1);
+      assert.equal(doc.getTitle(), "Attestation d’hébergement");
+    }
   });
 
   it("coupe l'adresse entre deux mots sans rien perdre", async () => {

@@ -8,7 +8,8 @@ const source = readFileSync("src/components/chat/AttestationHebergement.tsx", "u
 const labels = [...source.matchAll(/\{input\("\w+", "([^"]+)"([^\n]*)\)\}/g)].map((m) => /full: "([^"]+)"/.exec(m[2])?.[1] ?? m[1]);
 
 test("chaque champ de l'attestation a un nom unique pour la voix", () => {
-  assert.equal(labels.length, 14);
+  // 14 champs communs ou propres au modèle gratuit, plus la nationalité du modèle classique.
+  assert.equal(labels.length, 15);
   assert.equal(new Set(labels).size, labels.length, labels.join(" | "));
 });
 
