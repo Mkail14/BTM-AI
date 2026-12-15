@@ -23,6 +23,7 @@ import { TamilyaBlob } from "./TamilyaBlob";
 import { fadeOutHome, noteGlobeOrigin, takeGlobeOrigin } from "./globe-origin";
 import { PlusMenu, type SentFile } from "./PlusMenu";
 import { SentFileChip } from "./SentFileChip";
+import { ASK_TAMILYA_EVENT } from "./message-context";
 import { withAttachmentLabel } from "@/lib/chat/attachment";
 import { CHAT_DISCLAIMER, CHAT_PLACEHOLDER, ChatFootnote, ChatHeader, ComposerDock, ComposerRow, MessageThread, MicButton } from "./ChatChrome";
 import { Composer, type ComposerHandle } from "./Composer";
@@ -540,6 +541,15 @@ export function ChatView({ conversationId: initialConversationId, initialMessage
   useEffect(() => {
     conversationIdRef.current = conversationId;
   }, [conversationId]);
+  // Une carte (fin d'une série de révision…) envoie un message à la place de la personne.
+  useEffect(() => {
+    const ask = (event: Event) => {
+      const text = (event as CustomEvent<string>).detail;
+      if (typeof text === "string" && text.trim()) sendRef.current(text.trim());
+    };
+    window.addEventListener(ASK_TAMILYA_EVENT, ask);
+    return () => window.removeEventListener(ASK_TAMILYA_EVENT, ask);
+  }, []);
   // Attestation : formulaire rempli, Tamilya écrit d'elle-même comment faire les signatures.
   // Non enregistré : ce texte est le même pour tous et ne dit rien de la personne.
   useEffect(() => {

@@ -2183,6 +2183,40 @@ html.chargement body {
 }
 
 /*
+ * CV qui s'écrit en direct sur la page (CvPaper) : curseur de stylo au bout de ce que
+ * Tamilya écrit, et chaque nouvel élément (rubrique, expérience, mission) qui apparaît en douceur.
+ */
+.cv-caret {
+  display: inline-block;
+  width: 0.09em;
+  height: 1.05em;
+  margin-left: 0.08em;
+  vertical-align: -0.15em;
+  background: currentColor;
+  animation: cv-caret 1s steps(1) infinite;
+}
+@keyframes cv-caret {
+  50% {
+    opacity: 0;
+  }
+}
+.cv-in {
+  animation: cv-in 380ms ease-out both;
+}
+@keyframes cv-in {
+  from {
+    opacity: 0;
+    transform: translateY(0.35em);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .cv-caret,
+  .cv-in {
+    animation: none;
+  }
+}
+
+/*
  * Remerciement après « J'ai reçu ma commande » (ThanksPill) : la pastille
  * s'ouvre avec un rebond, la coche se dessine, des confettis jaillissent,
  * le texte glisse ; puis tout s'envole vers le haut en rétrécissant.
@@ -4716,4 +4750,32 @@ body:has([data-chat-scroll] > header) .voice-overlay[data-compact] .voice-middle
   .connect-track__dot,
   .connect-hop { animation: none; }
   .connect-track__dot { display: none; }
+}
+
+/* Carte de révision (RevisionCard) : apparition, bonne réponse qui saute, erreur qui tremble, carte qui se retourne. */
+@keyframes revision-in {
+  from { opacity: 0; transform: translateY(6px); }
+  to { opacity: 1; transform: none; }
+}
+@keyframes revision-pop {
+  0% { transform: scale(0.6); }
+  60% { transform: scale(1.15); }
+  100% { transform: scale(1); }
+}
+@keyframes revision-shake {
+  0%, 100% { transform: translateX(0); }
+  25% { transform: translateX(-5px); }
+  75% { transform: translateX(5px); }
+}
+.revision-in { animation: revision-in 220ms ease-out both; }
+.revision-pop { display: inline-block; animation: revision-pop 380ms ease-out both; }
+.revision-shake { animation: revision-shake 260ms ease-in-out 2; }
+.revision-flip { perspective: 900px; }
+.revision-flip-inner { position: relative; transform-style: preserve-3d; transition: transform 450ms ease; }
+.revision-flip-inner.is-flipped { transform: rotateY(180deg); }
+.revision-face { backface-visibility: hidden; -webkit-backface-visibility: hidden; }
+.revision-back { position: absolute; inset: 0; transform: rotateY(180deg); }
+@media (prefers-reduced-motion: reduce) {
+  .revision-in, .revision-pop, .revision-shake { animation: none; }
+  .revision-flip-inner { transition: none; }
 }

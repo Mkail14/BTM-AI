@@ -27,6 +27,10 @@ import { readingMode, withSceneBlock } from "@/lib/lecture/intent";
 import { BARGE_BLOCK, bargeBlockFor, bargeSpec, detectBargeTicket } from "@/lib/barge/intent";
 import { userFeatures } from "@/server/services/site/features";
 import { ATTESTATION_BLOCK, attestationBlock, detectAttestation, wantsOwnInfo } from "@/lib/attestation/intent";
+import { cvInProgress, detectCv } from "@/lib/cv/intent";
+import { designId, designsIn, pickDesign } from "@/lib/cv/designs";
+import { usedCvDesigns } from "@/server/services/cv/designs";
+import { detectRevision, revisionInProgress } from "@/lib/revision/intent";
 import { detectDocumentTask, DOCUMENT_BLOCK, documentBlock } from "@/lib/document-signe/intent";
 import { BTM_DEVIS_BLOCK, btmDevisBlockFor, btmDevisSpec, detectBtmDevis } from "@/lib/btm/intent";
 import { FOOD_CATALOG } from "@/lib/food/catalog";
@@ -70,6 +74,7 @@ import { describeMemoryUpdates, getMemories, isMemoryOn, learnFromMessage, newMe
 import { getPastTalks } from "@/server/services/ai/past-talks-store";
 import { withRecentReplies } from "@/lib/ai/past-talks";
 import { collectUnknownWords, reportWordConflicts } from "@/server/services/ai/word-requests";
+import { isFirstMessageToday, reportGaps, resolveGaps } from "@/server/services/ai/gaps";
 import { collectDoubts } from "@/server/services/ai/doubts";
 import { reviewShimaore } from "@/server/services/ai/review";
 import { learnWordsFromMessage, teachWords } from "@/server/services/ai/words-store";
@@ -530,8 +535,8 @@ export async function POST(request: NextRequest) {
   // Eau courante demandée (« y a de l'eau à Koungou ? ») : la carte de l'eau s'ouvre à coup sûr (planning officiel de la SMAE).
   // Suite d'une question sur l'eau (« et à Trévani ? ») : même carte, sur le lieu de ce message.
   // 2026-11-26 : « et à trévani ? » juste après l'eau à Kawéni → « aucune information, regarde le Facebook de la SMAE ».
-  const lastReply = [...history].reverse().find((turn) => turn.role === "assistant")?.content ?? "";
   // Au vocal aussi : le planning est lu, Tamilya le dit à voix haute, sans carte (2026-12-02 : à l'oral, elle ne savait jamais s'il y avait de l'eau).
+  const lastReply = [...history].reverse().find((turn) => turn.role === "assistant")?.content ?? "";
   const water =
     features.includes("eau") && (detectWater(body.message) || followsWater(follows, lastReply))
       ? await waterContext(body.message)
@@ -606,8 +611,22 @@ export async function POST(request: NextRequest) {
   // « Mets mes infos » juste après l'ouverture : c'est la même attestation.
   const attestationOpen = history.slice(-4).some((turn) => turn.role === "assistant" && turn.content.includes(ATTESTATION_BLOCK));
   const attestation = !body.voice && features.includes("attestation") && (detectAttestation(body.message) || (attestationOpen && wantsOwnInfo(body.message)));
+  // CV demandé dans ce message, ou en cours (Tamilya a posé ses questions, ou l'a déjà écrit et on le modifie).
+  const cvAllowed = !body.voice && !attestation && features.includes("cv");
+  const cv = !cvAllowed ? undefined : detectCv(body.message) ? "demande" : cvInProgress(history) ? "en-cours" : undefined;
+  // Design du CV : jamais un que la personne a déjà eu (ici ou dans une autre conversation) ;
+  // celui du CV de cette conversation reste proposé pour une modification.
+  let cvDesign: { fresh: string; previous?: string } | undefined;
+  if (cv) {
+    const here = designsIn(history.filter((turn) => turn.role === "assistant").map((turn) => turn.content));
+    const before = user && supabase ? await usedCvDesigns(supabase, user.id).catch(() => []) : [];
+    cvDesign = { fresh: designId(pickDesign([...before, ...here])), previous: here.at(-1) };
+  }
+  // Réviser, s'entraîner, aide aux devoirs ; ou série déjà en cours (résultat renvoyé par la carte, autre série).
+  const revisionAllowed = !body.voice && !attestation && cv !== "demande" && features.includes("revision");
+  const revision = !revisionAllowed ? undefined : (detectRevision(body.message) ?? (revisionInProgress(history) ? "en-cours" : undefined));
   // « Signe ce PDF », « remplis mon formulaire » : la carte pour choisir le document s'ouvre à coup sûr.
-  const documentTask = !body.voice && !attestation && features.includes("signature") ? detectDocumentTask(body.message) : null;
+  const documentTask = !body.voice && !attestation && cv !== "demande" && features.includes("signature") ? detectDocumentTask(body.message) : null;
   // Jour voulu pour le code (« demain », « vendredi matin ») : calculé ici, les modèles se trompent de date.
   const codeWhen = parseCodeExamWhen(body.message);
   const pastTalksRead = await pastTalksTask;
@@ -630,7 +649,14 @@ export async function POST(request: NextRequest) {
         .catch(() => null)
     : null;
   // Admin : Tamilya connaît ses fonctions et ses chiffres du moment.
-  const adminSystems = user?.isAdmin && !master ? await adminSelfReport(brain).catch(() => null) : null;
+  // Premier message de la journée (écrit) : elle commence par son bilan, sans qu'il ait à demander.
+  const [adminSystems, adminCheckin] =
+    user?.isAdmin && !master
+      ? await Promise.all([
+          adminSelfReport(brain).catch(() => null),
+          body.voice ? false : isFirstMessageToday(user.id, startedAt).catch(() => false),
+        ])
+      : [null, false];
   const system = buildSystemPrompt(DEFAULT_PERSONALITY, {
     personalityInstructions,
     identity: brain.identity,
@@ -674,6 +700,11 @@ export async function POST(request: NextRequest) {
     readingOffer: Boolean(user?.isAdmin),
     attestationOffer: features.includes("attestation"),
     attestation,
+    cvOffer: features.includes("cv"),
+    revisionOffer: features.includes("revision"),
+    revision,
+    cv,
+    cvDesign,
     documentOffer: features.includes("signature"),
     documentTask: documentTask ?? undefined,
     shimaoreTranslation,
@@ -682,6 +713,8 @@ export async function POST(request: NextRequest) {
     admin: Boolean(user?.isAdmin),
     landingDemo,
     adminSystems,
+    adminCheckin: Boolean(adminSystems) && adminCheckin,
+    reportGaps: true,
     codeExamOffer: features.includes("code"),
     codeExamDay: codeWhen.day && features.includes("code") ? formatWhenDay(codeWhen.day) : null,
     youtubeOffer: features.includes("youtube"),
@@ -693,7 +726,7 @@ export async function POST(request: NextRequest) {
   // Réservé d'abord aux administrateurs : l'équipe ajoute environ 10 s avant le premier mot (mesuré le 2026-11-08).
   const agentsMode = process.env.AI_AGENTS?.trim() || "admin";
   const agentsAllowed = agentsMode === "all" || (agentsMode === "admin" && Boolean(user?.isAdmin));
-  const dedicatedFlow = Boolean(foodQuery || foodGroup || bargeIntent || btmDevis || trip || place || cyclone || water || jobs || jobEvents?.asked || song || reading || attestation || documentTask || shimaoreTranslation || composition);
+  const dedicatedFlow = Boolean(foodQuery || foodGroup || bargeIntent || btmDevis || trip || place || cyclone || water || jobs || jobEvents?.asked || song || reading || attestation || cv || documentTask || shimaoreTranslation || composition);
   // Fichier joint : seule Tamilya le reçoit, l'équipe d'agents ne le verrait pas.
   const teamPlan =
     !agentsAllowed || attached
@@ -779,7 +812,14 @@ export async function POST(request: NextRequest) {
       const closeTag = () => {
         if (master || tagClosed) return;
         tagClosed = true;
-        const { rest, words } = tagFilter.end();
+        const { rest, words, gaps, solved } = tagFilter.end();
+        // Carnet de Tamilya : ce qu'elle n'a pas su faire, et ce que son administrateur dit réglé.
+        if (gaps.length) {
+          after(() => reportGaps(gaps, body.voice ? "voix" : "chat").catch((error: unknown) => console.error("[chat] Manques non notés", error)));
+        }
+        if (solved.length && user?.isAdmin) {
+          after(() => resolveGaps(solved).catch((error: unknown) => console.error("[chat] Manques non réglés", error)));
+        }
         if (rest) {
           shown += rest;
           send({ type: "delta", text: rest });

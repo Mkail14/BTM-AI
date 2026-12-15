@@ -3,7 +3,7 @@
 Ce journal raconte la construction du site : ce qui a été fait, quand, et surtout **pourquoi**.
 Il est mis à jour après chaque commit.
 
-**Dernier commit noté : `ecd50ae` (2026-12-02, develop mis sur main)**
+**Dernier commit noté : `f595695` (2026-12-08, attestation lisible sur téléphone)**
 
 Comment le tenir :
 - après chaque commit, ajouter une ligne datée en haut de la partie « Journal » : ce qui change et pourquoi ;
@@ -37,6 +37,7 @@ Comment le tenir :
 | Paquets | pnpm seulement | Un `npm install` a cassé node_modules le 2026-11-02 | npm |
 | App Android | Java natif + WebView (dépôt séparé) | Le site se met à jour sans réinstaller l'APK ; Tamilya Connect natif pour marcher sans internet | Réécrire toute l'app |
 | Style | Boutons rose plein, icônes, pas d'emoji | Choix de l'utilisateur après plusieurs essais ; les emojis « ne font pas pro » | Verre sobre, crème, bonbon |
+| Révisions et devoirs | Carte de révision dans le chat (bloc revision : QCM, vrai ou faux, phrase à trous, cartes à retourner, memory), une question à la fois, emojis permis | Demande du 2026-12-15 : Tamilya envoyait un pavé de questions à remplir d'un coup, ennuyeux ; la révision doit être courte et ludique comme ChatGPT. Seule exception à « pas d'emoji » | Questions en liste dans le texte ; bibliothèque de quiz externe (trop lourde pour le débit de Mayotte) |
 | Fin de phrase en vocal sans bouton | Silero VAD (libre, MIT), dans le navigateur avec onnxruntime-web | Reconnaît une voix humaine, pas seulement un son fort : la route et les travaux ne passent plus pour de la parole ; 3 à 5 ms par paquet | Porte au volume seule (gardée en secours tant que Silero n’est pas chargé) |
 | Reconnaître la voix de la personne | WeSpeaker ResNet34-LM (CC BY 4.0, source citée dans public/voiceprint/LICENCE.txt), allégé en 8 bits par nous (26,5 → 6,7 Mo), calculé dans le téléphone avec onnxruntime-web ; le serveur compare | Gemini ne sait pas qui parle ; gratuit, sans API ; seule l'empreinte voyage, jamais le son ; même moteur que Silero | Modèles plus gros (CAM++ 29 Mo, TitaNet 40 Mo) ; calcul sur le serveur (il faudrait envoyer le son depuis Mayotte, lent) |
 | Retours tactiles | Vibrations courtes | Un son sur chaque bouton « ne fait pas vraie app » | Sons |
@@ -145,7 +146,15 @@ Comment le tenir :
 
 - **2026-12-08** — Attestation : formulaire lisible sur téléphone. Signalé par l'utilisateur : la page pour compléter les infos n'était pas adaptée au téléphone. Vu dans un vrai message de Tamilya à 320 px : les dates (« jj/mm/aaaa » et l'icône du calendrier) étaient coupées dans leur demi-largeur, et le titre tronqué. Sur téléphone, date et lieu prennent maintenant toute la ligne (Nom/Prénom et Code postal/Ville restent côte à côte) ; champs en 16 px (l'iPhone ne zoome plus en les touchant), hauteur minimale (une date vide ne s'aplatit plus), titre raccourci (« Attestation : classique »). Vérifié à 320 et 360 px, rien ne dépasse ; tests de l'attestation passés.
 
+- **2026-12-08** — Mise en ligne : develop fusionné dans main (`4218d62`), ce qui met en ligne les deux modèles d'attestation. Puis main refusionné dans develop (`c37a1dc`) pour que develop reprenne la correction de `system-prompt.ts` (`854a698`), faite directement sur main. *(Noté après coup, le 2026-12-15.)*
+
 - **2026-12-08** — Attestation d'hébergement : deux modèles au choix. Demande de l'utilisateur : reprendre à l'identique un modèle courant (photo envoyée) et laisser la personne choisir celui qui lui plaît. Premier écran du formulaire : « À titre gratuit » (l'ancien, inchangé : date d'arrivée, deux signatures) ou « Modèle classique » (nouveau : titre encadré, libellés en gras sur pointillés, « Mme, Melle, M (*) » rayé tout seul sauf le bon, nationalité de la personne hébergée, signature de l'hébergeant seul, pièces à joindre et article 441-1 encadré en bas ; filigrane du site d'origine retiré). Champs, rappel de la loi, aperçu et mail suivent le modèle (le mail ne dit plus « signée par les deux » quand seul l'hébergeant signe). La voix de Tamilya demande d'abord le modèle. Vérifié : types, lint, tests (1 échec sans rapport : route `mayotte/une` non déclarée dans routes-protegees), PDF rendu en image et comparé à la photo. Écrans pas encore vus dans le site.
+
+- **2026-12-06** — API développeurs : réponse en direct et vocal transcrit, seulement pour Mario House (`e593650`, mis sur main par `fd66de7`). Deux champs non documentés, réservés aux codes listés dans `TAMILYA_IMAGE_KEYS` : `stream` envoie la réponse morceau par morceau (NDJSON : `delta`, puis `done` ou `error`), pour que l'app parle dès la première phrase ; `audio` joint un enregistrement (WAV, MP3, AAC, OGG, FLAC, même taille max que la photo) que Tamilya écoute, par exemple pour le transcrire. Le filet d'identité est vérifié avant chaque morceau envoyé : au premier écart, la réponse s'arrête. Photo et vocal ensemble sont refusés. Pour les autres codes, ces champs sont refusés comme des champs inconnus. *(Noté après coup, le 2026-12-15.)*
+
+- **2026-12-06** — Correction du build (`854a698`) : dans `system-prompt.ts`, le bloc « eau au vocal » avait été collé au milieu du bloc « cyclones », ce qui cassait le build. Les deux blocs sont maintenant séparés. *(Noté après coup, le 2026-12-15.)*
+
+- **2026-12-06** — API développeurs : Tamilya lit une photo jointe, seulement pour Mario House (`270fbc2`, mis sur main par `5c297e4`). Nouveau champ `image` non documenté (JPEG, PNG ou WebP en base64, 3 Mo au plus : Vercel refuse les requêtes de plus de 4,5 Mo), accepté seulement pour les codes listés dans la nouvelle variable `TAMILYA_IMAGE_KEYS` (ajoutée à `.env.example`). La photo est lue avec la dernière question ; la réponse peut aller jusqu'à 2 048 tokens au lieu de 1 024 (emploi du temps, document). *(Noté après coup, le 2026-12-15.)*
 
 - **2026-12-02** — Mise en ligne : develop envoyé et fusionné dans main (`ecd50ae`), à la demande de l’utilisateur. Part en ligne la réponse oui ou non sur l’eau (`7e4c40d`). Les changements non commités du carnet de Tamilya ne sont pas inclus.
 

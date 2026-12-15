@@ -12,3 +12,6 @@ export type MessageInfo = { id: string; fresh: boolean; done: boolean; content: 
 export const MessageContext = createContext<MessageInfo | null>(null);
 
 export const useMessageInfo = () => use(MessageContext);
+
+/** Une carte demande quelque chose à Tamilya à la place de la personne (detail : le texte du message). */
+export const ASK_TAMILYA_EVENT = "tamilya:ask";

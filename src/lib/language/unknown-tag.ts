@@ -1,18 +1,62 @@
 /**
- * Mots shimaoré inconnus signalés par Tamilya à la fin de sa réponse :
- * « <<inconnu: mot1 | mot2>> ». La balise est retirée du flux avant
- * d'arriver chez l'utilisateur ; les mots partent dans la liste « À traduire »
- * de /admin/lexique.
+ * Balises silencieuses que Tamilya met à la fin de sa réponse, retirées du flux
+ * avant d'arriver chez l'utilisateur :
+ * - « <<inconnu: mot1 | mot2>> » : mots shimaoré inconnus, vers la liste « À traduire » de /admin/lexique ;
+ * - « <<manque: sujet | détail>> » : ce qu'elle n'a pas su faire, vers son carnet (awa_gaps) ;
+ * - « <<regle: sujet>> » : son administrateur lui a dit qu'un manque est réglé.
  */
-const TAG = "<<inconnu:";
+const TAGS = ["<<inconnu:", "<<manque:", "<<regle:", "<<réglé:"] as const;
 
 export const MAX_REPORTED_WORDS = 5;
 const MAX_WORD_CHARS = 60;
+export const MAX_GAP_TOPIC_CHARS = 80;
+const MAX_GAP_DETAIL_CHARS = 300;
+const MAX_GAPS = 3;
+
+export type ReportedGap = { topic: string; detail: string | null };
+export type TagResult = { rest: string; words: string[]; gaps: ReportedGap[]; solved: string[] };
+
+const clean = (w: string) => w.trim().replace(/^["«“']+|["»”']+$/g, "").trim();
+
+/** Lit les balises retenues ; « after » est le texte qui n'est dans aucune balise. */
+function parseTags(held: string): Omit<TagResult, "rest"> & { after: string } {
+  const words: string[] = [];
+  const gaps: ReportedGap[] = [];
+  const solved: string[] = [];
+  const re = /<<\s*(inconnu|manque|r[eé]gl[eé])\s*:([\s\S]*?)(?:>>|$)/gi;
+  let lastEnd = 0;
+  let after = "";
+  for (let m = re.exec(held); m; m = re.exec(held)) {
+    after += held.slice(lastEnd, m.index);
+    lastEnd = m.index + m[0].length;
+    if (m[0].length === 0) break;
+    const kind = m[1].toLowerCase();
+    const inside = m[2];
+    if (kind === "inconnu") {
+      words.push(...inside.split(/[|,;\n]/).map(clean).filter((w) => w && w.length <= MAX_WORD_CHARS));
+    } else if (kind === "manque") {
+      const [topic = "", ...detail] = inside.split("|");
+      const t = clean(topic.replace(/\s+/g, " "));
+      const d = clean(detail.join("|").replace(/\s+/g, " "));
+      if (t.length >= 2 && t.length <= MAX_GAP_TOPIC_CHARS) gaps.push({ topic: t, detail: d ? d.slice(0, MAX_GAP_DETAIL_CHARS) : null });
+    } else {
+      solved.push(...inside.split(/[|\n]/).map(clean).filter((t) => t.length >= 2 && t.length <= MAX_GAP_TOPIC_CHARS));
+    }
+  }
+  after += held.slice(lastEnd);
+  const uniqueGaps = gaps.filter((g, i) => gaps.findIndex((o) => o.topic.toLowerCase() === g.topic.toLowerCase()) === i);
+  return {
+    after,
+    words: [...new Set(words)].slice(0, MAX_REPORTED_WORDS),
+    gaps: uniqueGaps.slice(0, MAX_GAPS),
+    solved: [...new Set(solved)].slice(0, MAX_REPORTED_WORDS),
+  };
+}
 
 /**
  * Filtre de flux : renvoie le texte affichable au fil des morceaux et retient
- * tout ce qui suit le début de la balise. end() rend le reste à afficher
- * (une fausse alerte « < » est rendue telle quelle) et les mots signalés.
+ * tout ce qui suit le début d'une balise. end() rend le reste à afficher
+ * (une fausse alerte « < » est rendue telle quelle), les mots, les manques et les manques réglés.
  */
 export function createUnknownTagFilter() {
   let held = "";
@@ -35,29 +79,23 @@ export function createUnknownTagFilter() {
         }
         out += held.slice(0, i);
         held = held.slice(i);
-        const head = held.slice(0, TAG.length).toLowerCase();
-        if (head === TAG) {
+        const lower = held.toLowerCase();
+        if (TAGS.some((tag) => lower.startsWith(tag))) {
           inTag = true;
           break;
         }
         // Début possible de balise coupé entre deux morceaux : on attend la suite.
-        if (held.length < TAG.length && TAG.startsWith(head)) break;
+        if (TAGS.some((tag) => held.length < tag.length && tag.startsWith(lower))) break;
         out += held[0];
         held = held.slice(1);
       }
       return out;
     },
 
-    end(): { rest: string; words: string[] } {
-      if (!inTag) return { rest: held, words: [] };
-      const close = held.indexOf(">>");
-      const inside = held.slice(TAG.length, close < 0 ? undefined : close);
-      const after = close < 0 ? "" : held.slice(close + 2);
-      const words = inside
-        .split(/[|,;\n]/)
-        .map((w) => w.trim().replace(/^["«“']+|["»”']+$/g, "").trim())
-        .filter((w) => w && w.length <= MAX_WORD_CHARS);
-      return { rest: after.trim() ? after : "", words: [...new Set(words)].slice(0, MAX_REPORTED_WORDS) };
+    end(): TagResult {
+      if (!inTag) return { rest: held, words: [], gaps: [], solved: [] };
+      const { after, words, gaps, solved } = parseTags(held);
+      return { rest: after.trim() ? after : "", words, gaps, solved };
     },
   };
 }

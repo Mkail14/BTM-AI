@@ -16,6 +16,8 @@ describe("Fonctionnalités allumées pour tous", () => {
     cyclone: true,
     emploi: true,
     candidatures: false,
+    cv: true,
+    revision: true,
     evenements: true,
     eau: true,
     entreprises: false,
@@ -42,7 +44,7 @@ describe("Fonctionnalités allumées pour tous", () => {
   it("donne tout aux administrateurs, et seulement ce qui est allumé aux autres", () => {
     const switches = readSwitches({ documents: false, livres: false, devis: false, trajet: false, code: false, chanson: false, youtube: false, vocal: true });
     assert.deepEqual(featuresFor({ isAdmin: true }, switches), FEATURE_IDS);
-    assert.deepEqual(featuresFor({ isAdmin: false }, switches), ["cyclone", "emploi", "evenements", "eau", "attestation", "vocal"]);
-    assert.deepEqual(featuresFor(null, switches), ["cyclone", "emploi", "evenements", "eau", "attestation", "vocal"]);
+    assert.deepEqual(featuresFor({ isAdmin: false }, switches), ["cyclone", "emploi", "cv", "revision", "evenements", "eau", "attestation", "vocal"]);
+    assert.deepEqual(featuresFor(null, switches), ["cyclone", "emploi", "cv", "revision", "evenements", "eau", "attestation", "vocal"]);
   });
 });
