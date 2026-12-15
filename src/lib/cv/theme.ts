@@ -34,4 +34,6 @@ export const SIZE = {
 
 /** Taille la plus petite : en dessous, le CV passe sur deux pages plutôt que de devenir illisible. */
 export const MIN_SCALE = 0.8;
+/** Peu de texte : tout grandit un peu (jusqu'à 112 %) pour que la page ne paraisse pas vide. */
+export const MAX_SCALE = 1.12;
 export const SCALE_STEP = 0.04;

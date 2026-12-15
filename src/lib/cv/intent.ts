@@ -14,7 +14,7 @@ const normalize = (text: string) =>
 const CV = /\b(?:cv|c\.v\.?|curriculum(?: vitae)?)(?!\w)/;
 // « fais-moi un CV », « écris mon CV », « adapte mon CV à cette offre », « il me faut un CV »…
 const MAKE =
-  /\b(?:fai[st]?|faire|cree[rz]?|cree|ecri[st]|ecrire|ecri(?:ve|vez)|redige[rz]?|prepare[rz]?|refai[st]|refaire|adapte[rz]?|modifie[rz]?|ameliore[rz]?|corrige[rz]?|genere[rz]?|construi[st]|construire|mets? a jour|mettre a jour|aide moi|aidez moi|besoin d un|me faut|veux un|voudrais un|nouveau|nouvelle version|raccourci[st]?|change[rz]?)\b/;
+  /\b(?:fai[st]?|faire|cree[rz]?|cree|ecri[st]|ecrire|ecri(?:ve|vez)|redige[rz]?|prepare[rz]?|refai[st]|refaire|adapte[rz]?|modifie[rz]?|ameliore[rz]?|corrige[rz]?|genere[rz]?|construi[st]|construire|mets? a jour|mettre a jour|aide moi|aidez moi|besoin d un|me faut|veux un|voudrais un|nouveau|nouvelle version|raccourci[st]?|change[rz]?|modele|pareil|meme style)\b/;
 const QUESTION = /\b(?:c est quoi|qu est ce qu|que (?:faut il|dois je) mettre|combien de pages?|conseils?|astuces?|a quoi sert|comment (?:on )?(?:fait|ecrit|presente))\b/;
 
 export function detectCv(message: string): boolean {

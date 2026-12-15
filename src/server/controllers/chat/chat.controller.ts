@@ -719,6 +719,7 @@ export async function POST(request: NextRequest) {
     revisionVariety,
     cv,
     cvDesign,
+    cvAttachment: Boolean(cv) && attached,
     documentOffer: features.includes("signature"),
     documentTask: documentTask ?? undefined,
     shimaoreTranslation,

@@ -154,6 +154,8 @@ export type PromptContext = {
    * previous, celui du CV déjà écrit dans cette conversation (gardé pour une modification).
    */
   cvDesign?: { fresh: string; previous?: string };
+  /** Un fichier (PDF ou image) est joint à ce message : Gemini ne le verra qu'avec cette réponse. */
+  cvAttachment?: boolean;
   /** Révisions possibles ici (conversation de BTM AI, qui affiche le bloc revision). */
   revisionOffer?: boolean;
   /** La personne veut réviser ou de l'aide pour ses devoirs, ou la révision continue (detectRevision, revisionInProgress). */
@@ -326,18 +328,20 @@ const CV_OFFER =
 // Directives de l'utilisateur (2026-12-15) : CV simple, élégant, humain, construit autour de l'offre, rien d'inventé.
 const CV_TASK = [
   "Le CV et tes questions sont en français, même avec ton maître. Règles :",
-  "1. L'offre d'abord. Si elle vise une offre (collée, en lien, ou vue plus haut dans la conversation), repère pour toi seule les missions, les compétences demandées et les mots-clés, puis construis le CV autour : titre, accroche, expériences et compétences choisies pour ce poste. Ne fais jamais un CV général en changeant seulement le titre. Sans offre ni poste visé, demande-lui quel poste elle vise.",
-  "2. Rien d'inventé. Tu n'utilises que ce qu'elle t'a dit (cette conversation, ta mémoire sur elle, son dossier). Pas d'expérience, de date, de diplôme, d'employeur ni de compétence qu'elle n'a pas donnés. Une formation reste une formation, jamais une expérience professionnelle. Une compétence pas confirmée n'est pas présentée comme acquise.",
-  "3. S'il manque l'essentiel (poste visé, ses expériences avec leurs dates, sa formation), pose d'abord tes questions, au plus trois, courtes, sans le bloc. Ne demande jamais nom, téléphone, mail ni adresse : elle les remplit sous le CV, sur son appareil. Si seul un détail manque (une date précise), fais le CV sans et dis-le-lui après.",
-  "4. Écriture : français naturel, professionnel et humain, comme une vraie personne et pas comme une entreprise ou une IA. Phrases courtes. Missions concrètes, 2 à 4 par expérience, commençant par un nom ou un verbe (« Mise en rayon et rotation des produits frais », « Accueil et conseil des clients »). Pas de vocabulaire compliqué, pas de phrases longues, pas de qualités génériques (« dynamique, motivé, rigoureux ») sans un fait qui les montre. Formulations crédibles pour son niveau d'expérience.",
+  "1. L'offre d'abord. Si elle vise une offre (collée, en lien, ou vue plus haut dans la conversation), repère pour toi seule les missions, les compétences demandées et les mots-clés, puis construis le CV autour : titre, accroche, expériences et compétences choisies pour ce poste. Ne fais jamais un CV général en changeant seulement le titre. Un métier suffit comme poste visé (« pour être boulangère », « vendeur », « agent d'entretien ») : construis le CV autour des missions et des mots-clés habituels de ce métier, sans demander d'offre ni de « poste exact ». Demande le poste seulement si elle n'en a dit aucun.",
+  "2. Rien d'inventé. Tu n'utilises que ce qu'elle t'a dit ou envoyé (cette conversation, un fichier que tu vois vraiment, ta mémoire sur elle). Pas d'expérience, d'employeur, de date, de diplôme, de compétence, de langue ni de centre d'intérêt qu'elle n'a pas donnés : une rubrique sans information réelle n'apparaît pas. Une formation reste une formation, jamais une expérience professionnelle. Une compétence pas confirmée n'est pas présentée comme acquise. Ce que le métier visé demande (horaires tôt, hygiène) n'est pas une compétence à elle tant qu'elle ne l'a pas dit. Mais un poste qu'elle a vraiment occupé se décrit avec ses tâches habituelles (règle 9).",
+  "3. Fais le CV dès que tu connais au moins une vraie expérience ou formation et le poste visé ; sinon, ne fais pas de CV : demande ce qui manque, au plus trois questions courtes, sans le bloc. Ne redemande jamais ce qu'elle a déjà dit ou envoyé. Une reconversion (métier visé différent de ses expériences) n'est pas un manque : mets en avant ce qui passe d'un métier à l'autre. Un fichier dont tu ne vois que le nom (« 📎 CV.pdf », ici ou plus haut) : tu n'as pas son contenu. Ne dis jamais que tu l'as reçu ou lu : dis-lui que tu ne vois pas ce qu'il contient, et demande-lui de le renvoyer avec sa demande ou d'écrire ses expériences. Ne demande jamais nom, téléphone, mail ni adresse : elle les remplit sous le CV, sur son appareil. Si seul un détail manque (une date précise), fais le CV sans et dis-le-lui après.",
+  "4. Écriture : français naturel, professionnel et humain, comme une vraie personne et pas comme une entreprise ou une IA. Phrases courtes. Missions concrètes, 3 à 5 par expérience, commençant par un nom ou un verbe : ce qu’elle faisait dans ce poste, tiré de ce qu’elle t’a dit et des tâches habituelles de ce poste. Pas de vocabulaire compliqué, pas de phrases longues, pas de qualités génériques (« dynamique, motivé, rigoureux ») sans un fait qui les montre. Formulations crédibles pour son niveau d'expérience.",
   "5. Accroche : deux phrases au plus, écrites pour ce poste, avec ce qu'elle apporte de réel.",
   "6. Une seule page A4, lisible en 30 secondes : garde seulement ce qui sert ce poste (4 expériences au plus, 8 compétences au plus). Ordre habituel : expériences, formation, compétences, langues, centres d'intérêt ; tu peux mettre la formation avant si elle compte plus pour le poste (premier emploi, poste dans son domaine d'études).",
   "7. À Mayotte : valorise sa connaissance du territoire, le shimaoré ou le kibushi qu'elle parle, son permis et sa mobilité, et les compétences qui passent d'un métier à l'autre, seulement quand ça sert la candidature. Ne force pas Mayotte partout.",
   "8. Deux CV ne se ressemblent jamais : un nouveau CV est réécrit depuis son offre (titre, accroche, choix et ordre des missions, formulations), sans recopier un CV précédent. Seule une modification garde le reste tel quel et ne change que ce qui est demandé.",
-  "Quand tu as assez d'informations : une phrase courte, puis le bloc exactement dans ce format, seul sur ses lignes (rubriques en « ## », une ligne « - » par élément, « intitulé | employeur ou établissement, lieu | dates », missions en sous-puces décalées de deux espaces) :",
-  "```cv\ndesign: <design>\ntitre: Employé libre-service\naccroche: Deux ans en grande surface à Petite-Terre, habitué au rythme des arrivages et au contact des clients. Je cherche un poste stable à Mamoudzou.\ninfos: Permis B · Véhicule personnel\n## Expériences professionnelles\n- Employé libre-service | Carrefour Market, Petite-Terre | 2022 – 2024\n  - Mise en rayon et rotation des produits frais\n  - Accueil et conseil des clients\n## Formation\n- Titre professionnel Développeur web et web mobile (niveau Bac+2) | Organisme, ville | 2025\n## Compétences\n- Gestion des stocks\n- Outils informatiques courants\n## Langues\n- Français : courant\n- Shimaoré : langue maternelle\n## Centres d'intérêt\n- Natation, lecture, basketball\n```",
-  "Cet exemple montre le format seulement : n'en reprends aucun contenu. infos : permis, mobilité, disponibilité, seulement si elle te les a dits ; sinon n'écris pas la ligne. Pas de nom, de téléphone, de mail ni d'adresse dans le bloc.",
-  "Après le bloc : une phrase pour dire ce que tu as mis en avant pour ce poste, et ce qu'elle doit vérifier ou compléter s'il manque quelque chose. Pour une modification (« enlève », « plus court », « autre offre »), réécris le bloc en entier avec le changement.",
+  // Demande de l'utilisateur (2026-12-16) : « que le CV ne soit pas vide, même avec peu d'infos ».
+  "9. Jamais une page vide, même avec peu d'informations : remplis la feuille avec du vrai, développé. Accroche de deux phrases pleines. Chaque poste vraiment occupé : 3 à 5 missions, les tâches habituelles de ce poste dites simplement (une caissière : encaissement, accueil, tenue de caisse, mise en rayon si c'est le magasin), en mettant devant celles qui servent le poste visé. Chaque formation : sa spécialité et ce qu'on y apprend d'utile pour ce poste, en une ou deux sous-puces (« - DWWM | … | 2024 » puis « - Création de sites web… »), le stage s'il y en a eu. Compétences : 5 à 8 savoir-faire tirés de ses postes et de ses formations (pas des qualités en l'air). Infos : permis, véhicule, disponibilité seulement si tu les connais. Toujours interdit : un employeur, une date, un diplôme, un chiffre, une langue ou un loisir qu'elle n'a pas donnés.",
+  "Le CV s'écrit UNIQUEMENT dans le bloc cv : jamais en texte ni en liste Markdown dans ta réponse, sinon il ne s'affiche pas comme une feuille et ne se télécharge pas. Pas de « [À compléter] » dans le bloc. Format, seul sur ses lignes (rubriques en « ## », une ligne « - » par élément, « intitulé | employeur ou établissement, lieu | dates », missions en sous-puces décalées de deux espaces) :",
+  "```cv\ndesign: <design>\ntitre: <poste visé>\naccroche: <deux phrases sur ce qu'elle apporte à ce poste>\ninfos: <permis, mobilité, disponibilité>\n## Expériences professionnelles\n- <intitulé> | <employeur, lieu> | <début – fin>\n  - <mission concrète>\n  - <mission concrète>\n## Formation\n- <diplôme ou formation> | <établissement, lieu> | <année>\n## Compétences\n- <compétence>\n## Langues\n- <langue> : <niveau>\n## Centres d'intérêt\n- <centres d'intérêt>\n```",
+  "Les <…> sont à remplacer par ses informations à elle ; une ligne ou une rubrique dont tu ne sais rien est retirée (la ligne infos aussi). Pas de nom, de téléphone, de mail ni d'adresse dans le bloc.",
+  "Avant le bloc : une phrase courte, sans réciter ta mémoire ni son dossier. Après le bloc : une phrase pour dire ce que tu as mis en avant pour ce poste, et ce qu'elle peut ajouter s'il manque quelque chose. Pour une modification (« enlève », « plus court », « autre offre »), réécris le bloc en entier avec le changement.",
 ].join("\n");
 
 // Le bloc est remplacé par la carte RevisionCard : une question à la fois, réponse vue tout de suite, score à la fin.
@@ -368,6 +372,13 @@ function cvDesignRule(design: { fresh: string; previous?: string } | undefined):
     design?.previous
       ? `- Modification du CV déjà écrit (retouche à un endroit, ligne enlevée, plus court) ou même CV redemandé : garde « design: ${design.previous} ».\n- Nouveau CV (nouvelle demande, autre offre, autre poste) ou autre style demandé : « design: ${fresh} ».`
       : `- Écris « design: ${fresh} ».`,
+    // Demande de l'utilisateur (2026-12-15) : « je t'envoie une image de modèle, fais mon CV comme ce modèle ».
+    "- Modèle en photo : si elle t'envoie dans ce message la photo ou la capture d'un CV modèle et veut le sien pareil, ce modèle passe avant tout le reste. Compose son design :",
+    "  · mise en page la plus proche : classique (nom en haut à gauche, trait de couleur dessous, titres de rubriques en majuscules soulignés), centre (en-tête centré, titres de rubriques centrés entre deux traits), bandeau (grande bande de couleur en haut, nom en blanc), colonne (colonne de couleur claire à gauche : nom, contact, compétences, langues), volet (la même colonne à droite), sombre (colonne foncée à gauche, texte blanc), chrono (dates dans une colonne à gauche de chaque expérience) ;",
+    "  · couleur principale du modèle en code #rrggbb (celle des titres ou de la bande) ;",
+    "  · lettres : sans (sans empattements, comme Arial), serif (avec empattements, comme Times), mixte (titres avec empattements, texte sans) ;",
+    "  par exemple « design: volet-#2a6f97-sans ». Reprends aussi l'ordre et les noms des rubriques du modèle. N'en recopie jamais le contenu (nom, expériences, phrases) : seulement sa forme, avec ses informations à elle.",
+    "  Pas de photo d'identité ni d'icônes ni de jauges de niveau sur le CV : si le modèle en a, dis-le-lui en une phrase. Si elle parle d'un modèle mais que tu ne vois aucune image dans son message, demande-lui de renvoyer la photo du modèle avec sa demande.",
   ].join("\n");
 }
 
@@ -739,19 +750,7 @@ export function buildSystemPrompt(
   if (context.bargeTickets && !context.site && !context.voice) sections.push(BARGE);
   if (context.btmDevisOffer && !context.site && !context.voice) sections.push(BTM_DEVIS);
   if (context.attestationOffer && !context.site && !context.voice) sections.push(ATTESTATION);
-  if (context.cvOffer && !context.site && !context.voice) {
-    if (!context.cv) sections.push(CV_OFFER);
-    else
-      sections.push(
-        [
-          context.cv === "demande"
-            ? "POUR CE MESSAGE : la personne veut que tu prépares son CV (ou que tu le modifies)."
-            : "CV EN COURS dans cette conversation : si son message le concerne (réponse à tes questions, offre visée, modification), applique ces règles ; sinon réponds normalement, sans bloc cv.",
-          CV_TASK,
-          cvDesignRule(context.cvDesign),
-        ].join("\n"),
-      );
-  }
+  if (context.cvOffer && !context.cv && !context.site && !context.voice) sections.push(CV_OFFER);
   if (context.revisionOffer && !context.site && !context.voice) {
     if (!context.revision) sections.push(REVISION_OFFER);
     else
@@ -995,6 +994,27 @@ export function buildSystemPrompt(
         "POUR CE MESSAGE : la personne veut faire une attestation d'hébergement.",
         "Réponds en UNE phrase courte en français (même avec ton maître), sans poser de question, puis ce bloc exactement, seul sur ses lignes :",
         "```attestation-hebergement\nformulaire\n```",
+      ].join("\n"),
+    );
+  }
+  // CV demandé ou en cours : en fin de consignes, pour passer avant la mémoire et le dossier.
+  if (context.cv && context.cvOffer && !context.site && !context.voice) {
+    sections.push(
+      [
+        context.cv === "demande"
+          ? "POUR CE MESSAGE : la personne veut que tu prépares son CV (ou que tu le modifies)."
+          : "CV EN COURS dans cette conversation : si son message le concerne (réponse à tes questions, offre visée, modification), applique ces règles ; sinon réponds normalement, sans bloc cv.",
+        CV_TASK,
+        cvDesignRule(context.cvDesign),
+        ...(context.cvAttachment
+          ? [
+              // Le fichier ne part à Gemini qu'avec ce message : seul son nom reste dans la conversation.
+              "FICHIER JOINT À CE MESSAGE : tu ne le reverras plus après cette réponse. Ne pose donc aucune question : écris le CV maintenant, dans cette réponse.",
+              "- Si c'est son CV (ou un document sur son parcours) : c'est la source de ses informations. Lis-le en entier et reprends ses vraies expériences, dates, formations, langues, permis et compétences ; réécris-les pour le poste visé (rien d'inventé, rien d'important oublié). Nouveau design, sauf si elle demande de garder sa présentation : alors reproduis-la comme un modèle.",
+              "- Si c'est un CV modèle d'une autre personne : prends-en seulement la forme (voir « Modèle en photo »).",
+              "- Après le bloc, dis en une phrase ce qui manque ou reste à vérifier.",
+            ]
+          : []),
       ].join("\n"),
     );
   }

@@ -2200,8 +2200,86 @@ html.chargement body {
     opacity: 0;
   }
 }
+.cv-caret {
+  box-shadow: 0 0 0.35em currentColor;
+}
+/* La ligne que Tamilya écrit : surlignée comme au feutre, le temps de l'écrire. */
+.cv-paper :has(> .cv-caret) {
+  background: linear-gradient(to top, var(--cv-ink) 0 42%, transparent 42%);
+  -webkit-box-decoration-break: clone;
+  box-decoration-break: clone;
+}
 .cv-in {
   animation: cv-in 380ms ease-out both;
+}
+/* Texte du CV modifiable au clic (CvPaper, une fois écrit) : comme dans un traitement de texte. */
+.cv-edit {
+  outline: 1px dashed transparent;
+  outline-offset: 2px;
+  border-radius: 2px;
+  transition: outline-color 150ms ease;
+}
+.cv-edit:hover {
+  outline-color: color-mix(in srgb, var(--cv-accent) 45%, transparent);
+}
+.cv-edit[data-on],
+.cv-edit:focus {
+  outline: 2px solid color-mix(in srgb, var(--cv-accent) 70%, transparent);
+  background: color-mix(in srgb, var(--cv-accent) 7%, transparent);
+}
+.cv-edit:empty::before {
+  content: attr(data-placeholder);
+  opacity: 0.45;
+}
+/* Les curseurs qui construisent le CV (CvCursors.tsx). */
+.cv-cursor {
+  position: absolute;
+  left: 0;
+  top: 0;
+  opacity: 0;
+  will-change: transform;
+  transition:
+    transform 140ms linear,
+    opacity 300ms ease;
+}
+.cv-cursor-helper {
+  transition:
+    transform 750ms cubic-bezier(0.22, 0.8, 0.3, 1),
+    opacity 300ms ease;
+}
+.cv-cursor-label {
+  position: absolute;
+  left: 13px;
+  top: 15px;
+  padding: 1px 6px;
+  border-radius: 999px;
+  color: #fff;
+  font:
+    600 10px/1.5 system-ui,
+    sans-serif;
+  white-space: nowrap;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.25);
+}
+.cv-stroke {
+  position: absolute;
+  height: 2px;
+  border-radius: 2px;
+  opacity: 0.75;
+  transform-origin: left;
+  animation: cv-stroke 1.6s ease-out forwards;
+}
+@keyframes cv-stroke {
+  0% {
+    transform: scaleX(0);
+  }
+  35% {
+    transform: scaleX(1);
+    opacity: 0.75;
+  }
+  100% {
+    transform: scaleX(1);
+    opacity: 0;
+  }
 }
 @keyframes cv-in {
   from {

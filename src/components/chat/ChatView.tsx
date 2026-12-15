@@ -286,6 +286,46 @@ export function ChatView({ conversationId: initialConversationId, initialMessage
     return () => observer.disconnect();
   }, []);
 
+  // Remonter doit marcher même quand la page change à chaque image (CV qui s'écrit) :
+  // le défilement doux ne bouge d'abord que de quelques pixels, encore « en bas », et la
+  // conversation se recollait aussitôt. On lâche le bas dès le geste de remonter.
+  useEffect(() => {
+    const el = scrollRef.current;
+    if (!el) return;
+    let touchY = 0;
+    const release = () => {
+      if (el.scrollHeight > el.clientHeight) stickToBottom.current = false;
+    };
+    const onWheel = (e: WheelEvent) => {
+      if (e.deltaY < 0) release();
+    };
+    const onTouchStart = (e: TouchEvent) => {
+      touchY = e.touches[0]?.clientY ?? 0;
+    };
+    const onTouchMove = (e: TouchEvent) => {
+      if ((e.touches[0]?.clientY ?? 0) > touchY + 4) release();
+    };
+    const onKey = (e: KeyboardEvent) => {
+      if (["ArrowUp", "PageUp", "Home"].includes(e.key) && !(e.target instanceof HTMLElement && e.target.closest("input, textarea, [contenteditable='true']"))) release();
+    };
+    // Barre de défilement saisie à la souris : clic à droite du contenu.
+    const onPointerDown = (e: PointerEvent) => {
+      if (e.target === el && e.offsetX > el.clientWidth) release();
+    };
+    el.addEventListener("wheel", onWheel, { passive: true });
+    el.addEventListener("touchstart", onTouchStart, { passive: true });
+    el.addEventListener("touchmove", onTouchMove, { passive: true });
+    el.addEventListener("keydown", onKey);
+    el.addEventListener("pointerdown", onPointerDown);
+    return () => {
+      el.removeEventListener("wheel", onWheel);
+      el.removeEventListener("touchstart", onTouchStart);
+      el.removeEventListener("touchmove", onTouchMove);
+      el.removeEventListener("keydown", onKey);
+      el.removeEventListener("pointerdown", onPointerDown);
+    };
+  }, []);
+
   // Un bloc qui grandit après coup (horaires chargés, carte ouverte, animation) ne
   // change pas forcément le DOM : on suit aussi la hauteur du contenu.
   const contentRef = useRef<HTMLDivElement>(null);
@@ -303,6 +343,7 @@ export function ChatView({ conversationId: initialConversationId, initialMessage
   // Clavier du téléphone ouvert ou fermé (la zone visible change de hauteur) :
   // le bas de la conversation reste collé à la zone de saisie, comme dans une app.
   const distanceFromBottom = useRef(0);
+  const lastScrollTop = useRef(0);
   useEffect(() => {
     const el = scrollRef.current;
     if (!el) return;
@@ -652,7 +693,13 @@ export function ChatView({ conversationId: initialConversationId, initialMessage
       onScroll={(e) => {
         const el = e.currentTarget;
         distanceFromBottom.current = el.scrollHeight - el.scrollTop - el.clientHeight;
-        stickToBottom.current = distanceFromBottom.current < 80;
+        // Remonter, même d'un pixel, lâche le bas (sinon, pendant un CV qui s'écrit, le premier
+        // pas du défilement doux, encore « près du bas », recollait aussitôt la conversation).
+        // Un contenu qui rétrécit fait aussi baisser scrollTop, mais on reste alors tout en bas.
+        const movedUp = el.scrollTop < lastScrollTop.current - 1 && distanceFromBottom.current > 2;
+        lastScrollTop.current = el.scrollTop;
+        if (movedUp) stickToBottom.current = false;
+        else if (distanceFromBottom.current < 80) stickToBottom.current = true;
         const far = distanceFromBottom.current > 400;
         if (far !== showJump) setShowJump(far);
       }}

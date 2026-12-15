@@ -42,7 +42,8 @@ const nextConfig: NextConfig = {
   poweredByHeader: false,
   // Lecture de texte des villages des tours d'eau (Tesseract) : lancé tel quel par Node, avec son
   // moteur (fichiers .wasm chargés à l'exécution, à joindre aux deux pages qui lisent la SMAE).
-  serverExternalPackages: ["tesseract.js", "tesseract.js-core"],
+  // pdfjs-dist : lu côté serveur par le relais local (src/server/services/ai/pdf-text.ts), sans être empaqueté.
+  serverExternalPackages: ["tesseract.js", "tesseract.js-core", "pdfjs-dist"],
   outputFileTracingIncludes: {
     "/api/cron/eau": ["./node_modules/tesseract.js/**", "./node_modules/.pnpm/tesseract.js*/**", "./node_modules/.pnpm/node_modules/tesseract.js-core/**"],
     "/admin/eau": ["./node_modules/tesseract.js/**", "./node_modules/.pnpm/tesseract.js*/**", "./node_modules/.pnpm/node_modules/tesseract.js-core/**"],
