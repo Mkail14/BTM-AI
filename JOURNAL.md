@@ -3,7 +3,7 @@
 Ce journal raconte la construction du site : ce qui a été fait, quand, et surtout **pourquoi**.
 Il est mis à jour après chaque commit.
 
-**Dernier commit noté : `f595695` (2026-12-08, attestation lisible sur téléphone)**
+**Dernier commit noté : `ee60dd7` (2026-12-15, révisions en jeux, CV et carnet de Tamilya)**
 
 Comment le tenir :
 - après chaque commit, ajouter une ligne datée en haut de la partie « Journal » : ce qui change et pourquoi ;
@@ -143,6 +143,8 @@ Comment le tenir :
 ---
 
 ## Journal (le plus récent en haut)
+
+- **2026-12-15** — Révisions en jeux, CV en PDF et carnet de Tamilya (`ee60dd7` sur develop). Révisions : demande de l'utilisateur, Tamilya envoyait un pavé de questions auxquelles répondre d'un coup, « ça donne pas envie » ; la révision doit être courte et fun comme ChatGPT, avec des emojis. Maintenant, « je veux réviser », « fais-moi un QCM » ou « interroge-moi » : une phrase, puis une carte (bloc revision) qui pose une question à la fois (QCM, vrai ou faux, phrase à trous, cartes à retourner, memory), montre la réponse et une explication, compte les bonnes réponses d'affilée, donne le score, fait revoir les erreurs et demande une autre série à Tamilya. Emojis permis dans ces messages seulement. Aide aux devoirs : pas à pas, une question à la fois, sans donner toute la solution. Interrupteur « Révisions et devoirs » (allumé par défaut). Le même commit contient le CV (page A4, coordonnées gardées sur l'appareil, PDF) et le carnet de Tamilya (table awa_gaps : migration `20261229000000` à appliquer sur Supabase). Vérifié : types, lint, tests (1 échec sans rapport : route `mayotte/une`). Carte de révision pas encore essayée dans le site ni avec Gemini.
 
 - **2026-12-08** — Attestation : formulaire lisible sur téléphone. Signalé par l'utilisateur : la page pour compléter les infos n'était pas adaptée au téléphone. Vu dans un vrai message de Tamilya à 320 px : les dates (« jj/mm/aaaa » et l'icône du calendrier) étaient coupées dans leur demi-largeur, et le titre tronqué. Sur téléphone, date et lieu prennent maintenant toute la ligne (Nom/Prénom et Code postal/Ville restent côte à côte) ; champs en 16 px (l'iPhone ne zoome plus en les touchant), hauteur minimale (une date vide ne s'aplatit plus), titre raccourci (« Attestation : classique »). Vérifié à 320 et 360 px, rien ne dépasse ; tests de l'attestation passés.
 
