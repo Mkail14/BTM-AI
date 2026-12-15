@@ -4,7 +4,7 @@ import { Pictogram } from "@/components/ui/Pictogram";
 import { Flower2 } from "lucide-react";
 import { NotificationBell } from "./NotificationBell";
 import { useRouter } from "next/navigation";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { useAuth } from "@/components/auth/AuthProvider";
 import { useChatShell } from "@/components/layout/ChatShell";
 import { IconArrowDown, IconOffline } from "@/components/ui/icons";
@@ -23,7 +23,7 @@ import { TamilyaBlob } from "./TamilyaBlob";
 import { fadeOutHome, noteGlobeOrigin, takeGlobeOrigin } from "./globe-origin";
 import { PlusMenu, type SentFile } from "./PlusMenu";
 import { SentFileChip } from "./SentFileChip";
-import { ASK_TAMILYA_EVENT } from "./message-context";
+import { ASK_TAMILYA_EVENT, currentAnswerCapture, FOCUS_COMPOSER_EVENT, subscribeAnswerCapture } from "./message-context";
 import { withAttachmentLabel } from "@/lib/chat/attachment";
 import { CHAT_DISCLAIMER, CHAT_PLACEHOLDER, ChatFootnote, ChatHeader, ComposerDock, ComposerRow, MessageThread, MicButton } from "./ChatChrome";
 import { Composer, type ComposerHandle } from "./Composer";
@@ -547,9 +547,16 @@ export function ChatView({ conversationId: initialConversationId, initialMessage
       const text = (event as CustomEvent<string>).detail;
       if (typeof text === "string" && text.trim()) sendRef.current(text.trim());
     };
+    const focus = () => composerRef.current?.focus();
     window.addEventListener(ASK_TAMILYA_EVENT, ask);
-    return () => window.removeEventListener(ASK_TAMILYA_EVENT, ask);
+    window.addEventListener(FOCUS_COMPOSER_EVENT, focus);
+    return () => {
+      window.removeEventListener(ASK_TAMILYA_EVENT, ask);
+      window.removeEventListener(FOCUS_COMPOSER_EVENT, focus);
+    };
   }, []);
+  // Phrase à trous en cours : la barre du bas sert à répondre à la carte (pas de deuxième champ).
+  const answerCapture = useSyncExternalStore(subscribeAnswerCapture, currentAnswerCapture, () => null);
   // Attestation : formulaire rempli, Tamilya écrit d'elle-même comment faire les signatures.
   // Non enregistré : ce texte est le même pour tous et ne dit rien de la personne.
   useEffect(() => {
@@ -820,6 +827,10 @@ export function ChatView({ conversationId: initialConversationId, initialMessage
                 disabled={blocked || !online}
                 disabledReason={!online ? "Hors ligne" : importing ? "Enregistrement…" : "Conversation terminée"}
                 onSend={(text) => {
+                  if (answerCapture) {
+                    answerCapture.take(text);
+                    return;
+                  }
                   // « Chante », « dis-le à voix haute » : le vocal s'ouvre tout seul et elle répond à voix haute.
                   // Sauf juste après une histoire collée : « dis-le à voix haute » lance la lecture en 3D (voix et bruits).
                   const asked = messages.filter((m) => m.role === "user").map((m) => m.content).reverse();
@@ -833,7 +844,7 @@ export function ChatView({ conversationId: initialConversationId, initialMessage
                   }
                 }}
                 onStop={() => abortRef.current?.abort()}
-                placeholder={CHAT_PLACEHOLDER}
+                placeholder={answerCapture?.placeholder ?? CHAT_PLACEHOLDER}
                 // Conversation vide : des exemples défilent pour montrer ce que Tamilya sait faire ; ensuite, le texte reste fixe.
                 examples={messages.length === 0 ? [...(user?.isAdmin ? [FOOD_EXAMPLE] : []), ...EXAMPLES] : undefined}
                 trailing={

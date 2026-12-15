@@ -31,6 +31,8 @@ import { cvInProgress, detectCv } from "@/lib/cv/intent";
 import { designId, designsIn, pickDesign } from "@/lib/cv/designs";
 import { usedCvDesigns } from "@/server/services/cv/designs";
 import { detectRevision, revisionInProgress } from "@/lib/revision/intent";
+import { askedBefore, pickAngles } from "@/lib/revision/model";
+import { getPastRevisionReplies } from "@/server/services/revision/asked";
 import { detectDocumentTask, DOCUMENT_BLOCK, documentBlock } from "@/lib/document-signe/intent";
 import { BTM_DEVIS_BLOCK, btmDevisBlockFor, btmDevisSpec, detectBtmDevis } from "@/lib/btm/intent";
 import { FOOD_CATALOG } from "@/lib/food/catalog";
@@ -625,6 +627,17 @@ export async function POST(request: NextRequest) {
   // Réviser, s'entraîner, aide aux devoirs ; ou série déjà en cours (résultat renvoyé par la carte, autre série).
   const revisionAllowed = !body.voice && !attestation && cv !== "demande" && features.includes("revision");
   const revision = !revisionAllowed ? undefined : (detectRevision(body.message) ?? (revisionInProgress(history) ? "en-cours" : undefined));
+  // Séries déjà faites (ici et dans les autres conversations) : Tamilya ne repose pas les mêmes questions,
+  // et deux angles tirés au hasard la poussent à interroger autrement (demande du 2026-12-15).
+  const revisionVariety = revision
+    ? {
+        asked: askedBefore([
+          ...history.filter((turn) => turn.role === "assistant").map((turn) => turn.content).reverse(),
+          ...(user && supabase ? await getPastRevisionReplies(supabase, user.id).catch(() => []) : []),
+        ]),
+        angles: pickAngles(),
+      }
+    : undefined;
   // « Signe ce PDF », « remplis mon formulaire » : la carte pour choisir le document s'ouvre à coup sûr.
   const documentTask = !body.voice && !attestation && cv !== "demande" && features.includes("signature") ? detectDocumentTask(body.message) : null;
   // Jour voulu pour le code (« demain », « vendredi matin ») : calculé ici, les modèles se trompent de date.
@@ -703,6 +716,7 @@ export async function POST(request: NextRequest) {
     cvOffer: features.includes("cv"),
     revisionOffer: features.includes("revision"),
     revision,
+    revisionVariety,
     cv,
     cvDesign,
     documentOffer: features.includes("signature"),

@@ -177,3 +177,48 @@ export function stepLabel(step: RevisionStep): string {
   const text = step.kind === "qcm" ? step.question : step.kind === "vf" ? step.statement : step.kind === "trou" ? step.sentence : step.kind === "carte" ? step.front : "le memory";
   return text.length > 70 ? `${text.slice(0, 67)}…` : text;
 }
+
+/**
+ * Questions déjà posées dans des séries précédentes (blocs revision des réponses de Tamilya),
+ * les plus récentes d'abord, sans doublon : pour qu'elle ne repose pas toujours les mêmes.
+ */
+export function askedBefore(replies: readonly string[], max = 40): string[] {
+  const seen = new Set<string>();
+  const out: string[] = [];
+  for (const reply of replies) {
+    for (const match of reply.matchAll(/```revision\n([\s\S]*?)```/g)) {
+      const { title, steps } = parseRevision(match[1]);
+      for (const step of steps) {
+        const label = step.kind === "memory" ? step.pairs.map(([a, b]) => `${a} = ${b}`).join(", ") : stepLabel(step);
+        const line = title ? `${title} : ${label}` : label;
+        const key = normalize(line);
+        if (seen.has(key)) continue;
+        seen.add(key);
+        out.push(line);
+        if (out.length >= max) return out;
+      }
+    }
+  }
+  return out;
+}
+
+/** Angles pour changer de façon d'interroger d'une série à l'autre (deux tirés au hasard par le serveur). */
+export const REVISION_ANGLES = [
+  "les causes et les conséquences (pourquoi, et qu'est-ce que ça a changé)",
+  "les personnes, les lieux et qui a fait quoi",
+  "l'ordre des étapes ou des événements, et ce qui vient juste avant ou après",
+  "les détails moins connus, au-delà des questions classiques",
+  "les pièges et les erreurs fréquentes (ce qu'on confond souvent)",
+  "les définitions et le vocabulaire précis",
+  "les chiffres, les dates et les ordres de grandeur",
+  "des mises en situation concrètes, où il faut appliquer la leçon",
+  "les comparaisons (ressemblances et différences entre deux notions)",
+  "l'intrus ou la proposition qui n'est PAS vraie",
+] as const;
+
+export function pickAngles(random: () => number = Math.random, count = 2): string[] {
+  const pool = [...REVISION_ANGLES];
+  const out: string[] = [];
+  while (out.length < count && pool.length) out.push(pool.splice(Math.floor(random() * pool.length), 1)[0]);
+  return out;
+}

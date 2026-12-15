@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { detectRevision, revisionInProgress } from "@/lib/revision/intent";
-import { isRightAnswer, parseRevision, stableShuffle } from "@/lib/revision/model";
+import { askedBefore, isRightAnswer, parseRevision, pickAngles, stableShuffle } from "@/lib/revision/model";
 import { buildSystemPrompt } from "@/lib/ai/system-prompt";
 import { DEFAULT_PERSONALITY } from "@/lib/ai/personalities";
 
@@ -81,5 +81,34 @@ describe("Demande de révision", () => {
     const task = buildSystemPrompt(DEFAULT_PERSONALITY, { ...base, revision: "quiz" });
     assert.ok(task.includes("```revision") && task.includes("UNE phrase d'accroche"));
     assert.ok(!buildSystemPrompt(DEFAULT_PERSONALITY, { ...base, revision: "quiz", voice: true }).includes("```revision"));
+  });
+});
+
+describe("Varier les séries", () => {
+  it("relève les questions déjà posées, sans doublon, les plus récentes d'abord", () => {
+    const recent = "Allez 🎯\n```revision\ntitre: 14-18\nqcm: Qui a été assassiné à Sarajevo ?\n- Jaurès\n+ François-Ferdinand\nvf: Verdun date de 1916. | vrai\n```";
+    const older = "```revision\ntitre: 14-18\nqcm: Qui a été assassiné à Sarajevo ?\n- Jaurès\n+ François-Ferdinand\npaire: 1914 | Début\npaire: 1918 | Armistice\n```";
+    assert.deepEqual(askedBefore([recent, older]), [
+      "14-18 : Qui a été assassiné à Sarajevo ?",
+      "14-18 : Verdun date de 1916.",
+      "14-18 : 1914 = Début, 1918 = Armistice",
+    ]);
+    assert.deepEqual(askedBefore(["Bonjour"]), []);
+  });
+
+  it("tire deux angles différents", () => {
+    const angles = pickAngles(() => 0.99);
+    assert.equal(angles.length, 2);
+    assert.notEqual(angles[0], angles[1]);
+  });
+
+  it("met les questions déjà posées et les angles dans les consignes", () => {
+    const prompt = buildSystemPrompt(DEFAULT_PERSONALITY, {
+      revisionOffer: true,
+      revision: "quiz",
+      revisionVariety: { asked: ["14-18 : Qui a été assassiné à Sarajevo ?"], angles: ["les pièges"] },
+    });
+    assert.ok(prompt.includes("- 14-18 : Qui a été assassiné à Sarajevo ?"));
+    assert.ok(prompt.includes("privilégie ces angles (si le sujet s'y prête) : les pièges."));
   });
 });

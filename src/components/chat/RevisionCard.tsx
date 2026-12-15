@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { REVISION_BLOCK, REVISION_RESULT } from "@/lib/revision/intent";
 import { isRightAnswer, parseRevision, stableShuffle, stepLabel, type Revision, type RevisionStep } from "@/lib/revision/model";
-import { ASK_TAMILYA_EVENT, useMessageInfo } from "./message-context";
+import { ASK_TAMILYA_EVENT, captureAnswer, FOCUS_COMPOSER_EVENT, useMessageInfo } from "./message-context";
 
 /**
  * Série de révision écrite par Tamilya (bloc ```revision```) : une question à la fois, comme un
@@ -186,7 +186,7 @@ function Game({ revision }: { revision: Revision }) {
   return (
     <Frame title={title} right={right} progress={at / order.length}>
       <div key={`${round}-${at}`} className="revision-in space-y-3">
-        <Step step={step} seed={`${round}-${index}`} locked={verdict !== null} onAnswer={answer} onMemoryDone={setMemoryTries} onSkip={next} />
+        <Step step={step} seed={`${round}-${index}`} first={at === 0} locked={verdict !== null} onAnswer={answer} onMemoryDone={setMemoryTries} onSkip={next} />
         {verdict ? (
           <div className={`revision-in rounded-xl p-3 ${verdict.right ? "bg-success-soft" : "bg-danger-soft"}`} role="status">
             <p className={`font-semibold ${verdict.right ? "text-success" : "text-danger"}`}>{verdict.right ? BRAVO[(at + round) % BRAVO.length] : OUPS[(at + round) % OUPS.length]}</p>
@@ -223,6 +223,8 @@ type StepProps = {
   step: RevisionStep;
   seed: string;
   locked: boolean;
+  /** Première question de la série : rien ne prend la main tout seul. */
+  first: boolean;
   onAnswer: (right: boolean, extra?: Omit<Verdict, "right">) => void;
   onMemoryDone: (tries: number) => void;
   onSkip: () => void;
@@ -287,52 +289,71 @@ function Choices({
   );
 }
 
-function Blank({ sentence, answers, why, locked, onAnswer }: StepProps & { sentence: string; answers: string[]; why?: string }) {
-  const [typed, setTyped] = useState("");
+/**
+ * Phrase à trous : pas de deuxième champ dans la carte, la réponse se tape dans la barre du bas
+ * (demandé le 2026-12-15). La barre n'écoute la carte que lorsqu'elle est à l'écran : en remontant
+ * dans la conversation, on écrit de nouveau à Tamilya.
+ */
+function Blank({ sentence, answers, why, locked, first, onAnswer }: StepProps & { sentence: string; answers: string[]; why?: string }) {
+  const [given, setGiven] = useState<string | null>(null);
+  const [onScreen, setOnScreen] = useState(false);
+  const box = useRef<HTMLDivElement>(null);
   const parts = sentence.split(/_{2,}|…{1,}|\.{3,}/);
-  const check = (giveUp = false) => {
-    const right = !giveUp && isRightAnswer(typed, answers);
-    onAnswer(right, { reveal: right && typed.trim().toLowerCase() === answers[0].toLowerCase() ? undefined : answers[0], why });
+  const check = (typed: string | null) => {
+    const right = typed !== null && isRightAnswer(typed, answers);
+    setGiven(typed);
+    onAnswer(right, { reveal: right && typed?.trim().toLowerCase() === answers[0].toLowerCase() ? undefined : answers[0], why });
   };
+  const latest = useRef(check);
+  useEffect(() => {
+    latest.current = check;
+  });
+
+  useEffect(() => {
+    const el = box.current;
+    if (!el) return;
+    const watch = new IntersectionObserver(([entry]) => setOnScreen(entry.isIntersecting), { threshold: 0.4 });
+    watch.observe(el);
+    return () => watch.disconnect();
+  }, []);
+  useEffect(() => {
+    if (locked || !onScreen) return;
+    return captureAnswer({ placeholder: "Ta réponse… ✍️", take: (text) => latest.current(text.trim()) });
+  }, [locked, onScreen]);
+  // Arrivé là en touchant « Suivant » : la barre du bas prend la main pour taper tout de suite.
+  useEffect(() => {
+    if (!first) window.dispatchEvent(new Event(FOCUS_COMPOSER_EVENT));
+  }, [first]);
+
+  const blank = (
+    <span className="mx-1 inline-block min-w-16 border-b-2 px-1 align-baseline" style={{ borderColor: PERSONA }}>
+      {given ?? "\u00a0"}
+    </span>
+  );
   return (
-    <div className="space-y-3">
+    <div ref={box} className="space-y-3">
       <p className="text-xs font-medium text-fg-muted">Complète la phrase ✍️</p>
       <p className="text-base font-medium">
         {parts.length > 1
           ? parts.map((part, i) => (
               <span key={i}>
                 {part}
-                {i < parts.length - 1 ? <span className="mx-1 inline-block min-w-16 border-b-2 align-baseline" style={{ borderColor: PERSONA }}>&nbsp;</span> : null}
+                {i < parts.length - 1 ? blank : null}
               </span>
             ))
-          : sentence}
+          : (
+              <>
+                {sentence} {blank}
+              </>
+            )}
       </p>
-      <form
-        className="flex gap-2"
-        onSubmit={(e) => {
-          e.preventDefault();
-          if (!locked && typed.trim()) check();
-        }}
-      >
-        <input
-          value={typed}
-          onChange={(e) => setTyped(e.target.value)}
-          disabled={locked}
-          autoComplete="off"
-          autoCapitalize="off"
-          spellCheck={false}
-          aria-label="Ta réponse"
-          placeholder="Ta réponse…"
-          className="min-h-11 min-w-0 flex-1 rounded-xl border border-border bg-bg px-3 py-2 text-base"
-        />
-        <button type="submit" disabled={locked || !typed.trim()} className="shrink-0 rounded-xl px-4 font-medium text-white disabled:opacity-45" style={{ background: PERSONA }}>
-          OK
-        </button>
-      </form>
       {!locked ? (
-        <button type="button" onClick={() => check(true)} className="text-xs text-fg-muted underline-offset-2 hover:underline">
-          Je ne sais pas 🤷
-        </button>
+        <div className="flex items-center justify-between gap-2 text-xs text-fg-muted">
+          <span>Écris ta réponse en bas ⬇️</span>
+          <button type="button" onClick={() => check(null)} className="underline-offset-2 hover:underline">
+            Je ne sais pas 🤷
+          </button>
+        </div>
       ) : null}
     </div>
   );
