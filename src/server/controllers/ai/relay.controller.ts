@@ -4,6 +4,7 @@ import { AIProviderError, getAIProvider } from "@/server/services/ai";
 import { claimRelaySignature, RELAY_LIMITS, relayEnabled, verifyRelay } from "@/server/services/ai/relay";
 import { keysSecret } from "@/lib/ai/secret-box";
 import { CHAT_LIMITS } from "@/lib/chat/limits";
+import { CHAT_ATTACHMENT_TYPES } from "@/lib/chat/attachment";
 import { consumeRateLimits, RATE_LIMIT_POLICIES } from "@/server/middlewares/rate-limit";
 
 /**
@@ -13,12 +14,27 @@ import { consumeRateLimits, RATE_LIMIT_POLICIES } from "@/server/middlewares/rat
  * morceau (texte, fin, consommation, erreur).
  */
 
-const bodySchema = z.object({
+export const relayBodySchema = z.object({
   system: z.string().max(RELAY_LIMITS.systemChars),
   messages: z
-    .array(z.object({ role: z.enum(["user", "assistant"]), content: z.string().max(CHAT_LIMITS.maxStoredMessageChars) }))
+    .array(
+      z.object({
+        role: z.enum(["user", "assistant"]),
+        content: z.string().max(CHAT_LIMITS.maxStoredMessageChars),
+        // Photo ou PDF joint par le « + » : sans lui, Tamilya ne voyait en local que le nom du fichier.
+        attachment: z
+          .object({
+            name: z.string().max(200),
+            mimeType: z.enum(CHAT_ATTACHMENT_TYPES),
+            data: z.string().max(RELAY_LIMITS.attachmentChars).regex(/^[A-Za-z0-9+/]*={0,2}$/),
+          })
+          .optional(),
+      }),
+    )
     .min(1)
-    .max(200),
+    .max(200)
+    // Un seul fichier par demande, comme dans la conversation.
+    .refine((messages) => messages.filter((m) => m.attachment).length <= 1),
   // Au-delà de 8 000 jetons, la demande est ramenée au plafond plutôt que refusée.
   maxOutputTokens: z.number().int().min(16).max(32_000).transform((n) => Math.min(n, RELAY_LIMITS.maxOutputTokens)),
   persona: z.boolean().optional(),
@@ -60,7 +76,7 @@ export async function POST(request: NextRequest) {
   } catch {
     return NextResponse.json({ error: "Demande invalide." }, { status: 400 });
   }
-  const parsed = bodySchema.safeParse(json);
+  const parsed = relayBodySchema.safeParse(json);
   if (!parsed.success) return NextResponse.json({ error: "Demande invalide." }, { status: 400 });
   const ai = await getAIProvider();
   if (!ai.ok) return NextResponse.json({ error: ai.reason }, { status: 503 });

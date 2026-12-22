@@ -3,6 +3,8 @@ import { createHash, createHmac, timingSafeEqual } from "node:crypto";
 import type { AIConfig } from "@/lib/ai/config";
 import { AIProviderError, type AIErrorCode, type AIProvider, type AIStreamChunk } from "@/lib/ai/types";
 import { consumeRateLimits, RATE_LIMIT_POLICIES } from "@/server/middlewares/rate-limit";
+import type { ChatTurn } from "@/lib/chat/types";
+import { pdfText } from "./pdf-text";
 
 /**
  * Relais pour le développement local. Google refuse l'API Gemini depuis
@@ -17,8 +19,12 @@ import { consumeRateLimits, RATE_LIMIT_POLICIES } from "@/server/middlewares/rat
 
 const MAX_SKEW_MS = 5 * 60_000;
 
-/** Plafonds d'une demande relayée (plus bas que ceux d'une conversation stockée). */
-export const RELAY_LIMITS = { systemChars: 200_000, maxOutputTokens: 16_000, bodyBytes: 600_000 } as const;
+/**
+ * Plafonds d'une demande relayée (plus bas que ceux d'une conversation stockée).
+ * Le corps peut porter la photo ou le PDF joint (« + ») : jusqu'à 4,4 Mo, sous la limite de
+ * Vercel (4,5 Mo par requête), soit un fichier d'environ 3 Mo une fois en base64.
+ */
+export const RELAY_LIMITS = { systemChars: 200_000, maxOutputTokens: 16_000, bodyBytes: 4_400_000, attachmentChars: 4_100_000 } as const;
 
 /**
  * Route du relais ouverte sur ce serveur ? Fermée par défaut : il faut
@@ -71,6 +77,26 @@ export function relayConfig(url: string): AIConfig {
   };
 }
 
+/**
+ * PDF joint : lu ici, son texte part dans le message. Le relais du site en ligne gardait seulement
+ * le texte des messages (il jetait le fichier) : sans ça, Tamilya ne voyait en local que le nom du
+ * PDF (essai du 2026-12-15). Le texte suffit pour un CV ; une photo, elle, part telle quelle et ne
+ * passe qu'avec un site en ligne à jour.
+ */
+export async function withPdfText(messages: readonly ChatTurn[], read: (base64: string) => Promise<string | null> = pdfText): Promise<ChatTurn[]> {
+  return Promise.all(
+    messages.map(async (message) => {
+      const { attachment, ...turn } = message;
+      if (attachment?.mimeType !== "application/pdf") return message;
+      const text = await read(attachment.data).catch(() => null);
+      const note = text
+        ? `[Contenu du fichier joint « ${attachment.name} » :]\n${text}\n[Fin du fichier joint]`
+        : `[Fichier joint « ${attachment.name} » : PDF sans texte lisible (scanné ?), son contenu n'a pas pu être lu.]`;
+      return { ...turn, content: `${note}\n\n${turn.content}` };
+    }),
+  );
+}
+
 /** Fournisseur local qui fait répondre Tamilya par le site en ligne. */
 export function createRelayProvider(url: string, secret: string): AIProvider {
   return {
@@ -78,7 +104,7 @@ export function createRelayProvider(url: string, secret: string): AIProvider {
     async *stream(input) {
       const body = JSON.stringify({
         system: input.system,
-        messages: input.messages,
+        messages: await withPdfText(input.messages),
         maxOutputTokens: input.maxOutputTokens,
         persona: input.persona ?? false,
         fast: input.fast ?? false,
@@ -103,7 +129,7 @@ export function createRelayProvider(url: string, secret: string): AIProvider {
       if (response.status === 404 || response.status === 405) {
         throw new AIProviderError("unavailable", "Relais fermé sur le site en ligne : mettez RELAY_ENABLED=1 dans ses variables (ou mettez le site à jour).");
       }
-      if (response.status === 413) throw new AIProviderError("bad_request", "Relais : demande trop longue (plus de 600 Ko).");
+      if (response.status === 413) throw new AIProviderError("bad_request", "Relais : demande trop lourde (plus de 4,4 Mo : fichier joint de plus de 3 Mo ?).");
       if (!response.ok || !response.body) throw new AIProviderError("unavailable", `Relais : erreur ${response.status}`);
 
       // Une ligne JSON par morceau de réponse.

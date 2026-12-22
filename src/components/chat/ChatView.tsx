@@ -4,7 +4,7 @@ import { Pictogram } from "@/components/ui/Pictogram";
 import { Flower2 } from "lucide-react";
 import { NotificationBell } from "./NotificationBell";
 import { useRouter } from "next/navigation";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { useAuth } from "@/components/auth/AuthProvider";
 import { useChatShell } from "@/components/layout/ChatShell";
 import { IconArrowDown, IconOffline } from "@/components/ui/icons";
@@ -23,6 +23,7 @@ import { TamilyaBlob } from "./TamilyaBlob";
 import { fadeOutHome, noteGlobeOrigin, takeGlobeOrigin } from "./globe-origin";
 import { PlusMenu, type SentFile } from "./PlusMenu";
 import { SentFileChip } from "./SentFileChip";
+import { ASK_TAMILYA_EVENT, currentAnswerCapture, FOCUS_COMPOSER_EVENT, subscribeAnswerCapture } from "./message-context";
 import { withAttachmentLabel } from "@/lib/chat/attachment";
 import { CHAT_DISCLAIMER, CHAT_PLACEHOLDER, ChatFootnote, ChatHeader, ComposerDock, ComposerRow, MessageThread, MicButton } from "./ChatChrome";
 import { Composer, type ComposerHandle } from "./Composer";
@@ -285,6 +286,46 @@ export function ChatView({ conversationId: initialConversationId, initialMessage
     return () => observer.disconnect();
   }, []);
 
+  // Remonter doit marcher même quand la page change à chaque image (CV qui s'écrit) :
+  // le défilement doux ne bouge d'abord que de quelques pixels, encore « en bas », et la
+  // conversation se recollait aussitôt. On lâche le bas dès le geste de remonter.
+  useEffect(() => {
+    const el = scrollRef.current;
+    if (!el) return;
+    let touchY = 0;
+    const release = () => {
+      if (el.scrollHeight > el.clientHeight) stickToBottom.current = false;
+    };
+    const onWheel = (e: WheelEvent) => {
+      if (e.deltaY < 0) release();
+    };
+    const onTouchStart = (e: TouchEvent) => {
+      touchY = e.touches[0]?.clientY ?? 0;
+    };
+    const onTouchMove = (e: TouchEvent) => {
+      if ((e.touches[0]?.clientY ?? 0) > touchY + 4) release();
+    };
+    const onKey = (e: KeyboardEvent) => {
+      if (["ArrowUp", "PageUp", "Home"].includes(e.key) && !(e.target instanceof HTMLElement && e.target.closest("input, textarea, [contenteditable='true']"))) release();
+    };
+    // Barre de défilement saisie à la souris : clic à droite du contenu.
+    const onPointerDown = (e: PointerEvent) => {
+      if (e.target === el && e.offsetX > el.clientWidth) release();
+    };
+    el.addEventListener("wheel", onWheel, { passive: true });
+    el.addEventListener("touchstart", onTouchStart, { passive: true });
+    el.addEventListener("touchmove", onTouchMove, { passive: true });
+    el.addEventListener("keydown", onKey);
+    el.addEventListener("pointerdown", onPointerDown);
+    return () => {
+      el.removeEventListener("wheel", onWheel);
+      el.removeEventListener("touchstart", onTouchStart);
+      el.removeEventListener("touchmove", onTouchMove);
+      el.removeEventListener("keydown", onKey);
+      el.removeEventListener("pointerdown", onPointerDown);
+    };
+  }, []);
+
   // Un bloc qui grandit après coup (horaires chargés, carte ouverte, animation) ne
   // change pas forcément le DOM : on suit aussi la hauteur du contenu.
   const contentRef = useRef<HTMLDivElement>(null);
@@ -302,6 +343,7 @@ export function ChatView({ conversationId: initialConversationId, initialMessage
   // Clavier du téléphone ouvert ou fermé (la zone visible change de hauteur) :
   // le bas de la conversation reste collé à la zone de saisie, comme dans une app.
   const distanceFromBottom = useRef(0);
+  const lastScrollTop = useRef(0);
   useEffect(() => {
     const el = scrollRef.current;
     if (!el) return;
@@ -540,6 +582,22 @@ export function ChatView({ conversationId: initialConversationId, initialMessage
   useEffect(() => {
     conversationIdRef.current = conversationId;
   }, [conversationId]);
+  // Une carte (fin d'une série de révision…) envoie un message à la place de la personne.
+  useEffect(() => {
+    const ask = (event: Event) => {
+      const text = (event as CustomEvent<string>).detail;
+      if (typeof text === "string" && text.trim()) sendRef.current(text.trim());
+    };
+    const focus = () => composerRef.current?.focus();
+    window.addEventListener(ASK_TAMILYA_EVENT, ask);
+    window.addEventListener(FOCUS_COMPOSER_EVENT, focus);
+    return () => {
+      window.removeEventListener(ASK_TAMILYA_EVENT, ask);
+      window.removeEventListener(FOCUS_COMPOSER_EVENT, focus);
+    };
+  }, []);
+  // Phrase à trous en cours : la barre du bas sert à répondre à la carte (pas de deuxième champ).
+  const answerCapture = useSyncExternalStore(subscribeAnswerCapture, currentAnswerCapture, () => null);
   // Attestation : formulaire rempli, Tamilya écrit d'elle-même comment faire les signatures.
   // Non enregistré : ce texte est le même pour tous et ne dit rien de la personne.
   useEffect(() => {
@@ -635,7 +693,13 @@ export function ChatView({ conversationId: initialConversationId, initialMessage
       onScroll={(e) => {
         const el = e.currentTarget;
         distanceFromBottom.current = el.scrollHeight - el.scrollTop - el.clientHeight;
-        stickToBottom.current = distanceFromBottom.current < 80;
+        // Remonter, même d'un pixel, lâche le bas (sinon, pendant un CV qui s'écrit, le premier
+        // pas du défilement doux, encore « près du bas », recollait aussitôt la conversation).
+        // Un contenu qui rétrécit fait aussi baisser scrollTop, mais on reste alors tout en bas.
+        const movedUp = el.scrollTop < lastScrollTop.current - 1 && distanceFromBottom.current > 2;
+        lastScrollTop.current = el.scrollTop;
+        if (movedUp) stickToBottom.current = false;
+        else if (distanceFromBottom.current < 80) stickToBottom.current = true;
         const far = distanceFromBottom.current > 400;
         if (far !== showJump) setShowJump(far);
       }}
@@ -810,6 +874,10 @@ export function ChatView({ conversationId: initialConversationId, initialMessage
                 disabled={blocked || !online}
                 disabledReason={!online ? "Hors ligne" : importing ? "Enregistrement…" : "Conversation terminée"}
                 onSend={(text) => {
+                  if (answerCapture) {
+                    answerCapture.take(text);
+                    return;
+                  }
                   // « Chante », « dis-le à voix haute » : le vocal s'ouvre tout seul et elle répond à voix haute.
                   // Sauf juste après une histoire collée : « dis-le à voix haute » lance la lecture en 3D (voix et bruits).
                   const asked = messages.filter((m) => m.role === "user").map((m) => m.content).reverse();
@@ -823,7 +891,7 @@ export function ChatView({ conversationId: initialConversationId, initialMessage
                   }
                 }}
                 onStop={() => abortRef.current?.abort()}
-                placeholder={CHAT_PLACEHOLDER}
+                placeholder={answerCapture?.placeholder ?? CHAT_PLACEHOLDER}
                 // Conversation vide : des exemples défilent pour montrer ce que Tamilya sait faire ; ensuite, le texte reste fixe.
                 examples={messages.length === 0 ? [...(user?.isAdmin ? [FOOD_EXAMPLE] : []), ...EXAMPLES] : undefined}
                 trailing={

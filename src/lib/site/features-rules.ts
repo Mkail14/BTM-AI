@@ -35,6 +35,22 @@ export const FEATURES = [
     default: false,
   },
   {
+    id: "cv",
+    label: "CV",
+    summary: "Tamilya écrit un CV adapté à l'offre, et la personne le télécharge en PDF.",
+    details:
+      "Tamilya écrit le CV avec ce qu'elle sait de la personne (sa mémoire et la conversation), adapté à l'offre visée ; elle demande ce qui manque au lieu de l'inventer. Nom, téléphone, mail et ville se remplissent sur l'appareil et ne passent pas par Gemini. PDF A4 fait sur l'appareil, rangé dans Mes documents (Travail) si le Drive est relié.",
+    default: true,
+  },
+  {
+    id: "revision",
+    label: "Révisions et devoirs",
+    summary: "QCM, vrai ou faux, phrases à trous, cartes et memory pour réviser, et aide aux devoirs pas à pas.",
+    details:
+      "Tamilya fait de petits jeux de révision dans la conversation, une question à la fois, avec la réponse tout de suite et un score à la fin ; elle part de ce que la personne lui donne (questions, leçon, photo). Pour les devoirs, elle guide étape par étape au lieu de donner toute la solution.",
+    default: true,
+  },
+  {
     id: "evenements",
     label: "Événements emploi",
     summary: "Job datings, réunions d'information et ateliers à Mayotte.",
@@ -170,7 +186,7 @@ export const FEATURE_INFO = Object.fromEntries(FEATURES.map((f) => [f.id, f as F
 /** Rangement de la page /admin/fonctionnalites : chaque fonctionnalité dans un seul thème. */
 export const FEATURE_GROUPS: { id: string; label: string; features: FeatureId[] }[] = [
   { id: "pratique", label: "Vie pratique", features: ["eau", "cyclone", "trajet", "entreprises", "attestation"] },
-  { id: "emploi", label: "Emploi et formation", features: ["emploi", "candidatures", "evenements", "code"] },
+  { id: "emploi", label: "Emploi et formation", features: ["emploi", "candidatures", "cv", "revision", "evenements", "code"] },
   { id: "documents", label: "Documents", features: ["documents", "signature", "livres"] },
   { id: "achats", label: "Achats et paiements", features: ["devis", "repas", "barge", "portefeuille"] },
   { id: "loisirs", label: "Loisirs", features: ["chanson", "youtube"] },

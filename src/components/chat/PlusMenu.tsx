@@ -80,11 +80,18 @@ async function readForChat(file: File): Promise<Pick<SentFile, "attachment" | "u
   }
   if (!isChatAttachmentType(file.type)) return { attachment: null, unreadable: "Tamilya lit les photos et les PDF, pas ce type de fichier." };
   if (file.size > CHAT_ATTACHMENT_MAX_BYTES) return { attachment: null, unreadable: tooBig };
-  try {
-    return { attachment: { name: file.name, mimeType: file.type, data: await toBase64(file) }, unreadable: null };
-  } catch {
-    return { attachment: null, unreadable: "Fichier illisible." };
+  // Deux essais : sous Windows, un fichier tout juste téléchargé ou en cours d'analyse par
+  // l'antivirus peut refuser la première lecture (NotFoundError, vu le 2026-12-15 avec un CV en PDF).
+  for (let attempt = 0; attempt < 2; attempt += 1) {
+    try {
+      const data = await toBase64(file);
+      if (data) return { attachment: { name: file.name, mimeType: file.type, data }, unreadable: null };
+    } catch {
+      // Réessayé une fois, un peu plus tard.
+    }
+    await new Promise((resolve) => setTimeout(resolve, 400));
   }
+  return { attachment: null, unreadable: "Fichier illisible. S'il est ouvert dans un autre programme, ferme-le, puis joins-le à nouveau." };
 }
 
 export function PlusMenu({ disabled = false, onFile }: { disabled?: boolean; onFile?: (file: SentFile) => void }) {
@@ -116,7 +123,6 @@ export function PlusMenu({ disabled = false, onFile }: { disabled?: boolean; onF
   /** Photo, scan, image ou PDF : joint à la conversation (onFile), sinon rangé dans le Google Drive de la personne. */
   const send = async (input: HTMLInputElement, photo = false) => {
     const picked = input.files?.[0];
-    input.value = "";
     if (!picked) return;
     const file = photo ? datedPhoto(picked) : picked;
     setProblem(null);
@@ -124,11 +130,15 @@ export function PlusMenu({ disabled = false, onFile }: { disabled?: boolean; onF
     if (onFile) {
       // Le menu se ferme : la vignette dans la barre montre que le fichier est joint.
       setOpen(false);
-      onFile({ name: file.name, ...(await readForChat(file)) });
+      // Champ vidé seulement après la lecture : vidé avant, le navigateur pouvait lâcher le fichier.
+      const read = await readForChat(file);
+      input.value = "";
+      onFile({ name: file.name, ...read });
       return;
     }
     setSending(`Envoi de ${file.name}…`);
     const failure = await uploadToDrive(file, guessDriveFolder(file.name));
+    input.value = "";
     setSending(null);
     if (failure === "not-connected") {
       setProblem(

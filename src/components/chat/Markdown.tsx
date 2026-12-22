@@ -8,6 +8,8 @@ import { markUnknownWords } from "@/lib/language/unknown-words";
 import { splitStableMarkdown } from "@/lib/chat/markdown-split";
 import { separateCardBlocks } from "@/lib/chat/block-fence";
 import { ATTESTATION_BLOCK, SIGNATURES_STEP } from "@/lib/attestation/intent";
+import { CV_BLOCK } from "@/lib/cv/intent";
+import { REVISION_BLOCK } from "@/lib/revision/intent";
 import { BARGE_BLOCK } from "@/lib/barge/intent";
 import { DOCUMENT_BLOCK } from "@/lib/document-signe/intent";
 import { BTM_DEVIS_BLOCK } from "@/lib/btm/intent";
@@ -29,6 +31,8 @@ import { YouTubeCard, YouTubeRow } from "./YouTubeCard";
 // Tickets de barge, créneaux du code et commande de repas : chargés seulement
 // quand Tamilya écrit le bloc spécial (carte, QR code, formulaires…).
 const AttestationHebergement = dynamic(() => import("./AttestationHebergement").then((m) => m.AttestationHebergement));
+const CvCard = dynamic(() => import("./CvCard").then((m) => m.CvCard));
+const RevisionCard = dynamic(() => import("./RevisionCard").then((m) => m.RevisionCard));
 const SignDocument = dynamic(() => import("./SignDocument").then((m) => m.SignDocument));
 const BargeTickets = dynamic(() => import("./BargeTickets").then((m) => m.BargeTickets));
 const BtmDevis = dynamic(() => import("./BtmDevis").then((m) => m.BtmDevis));
@@ -65,6 +69,8 @@ const CARD_BLOCKS = [
   BARGE_BLOCK,
   BTM_DEVIS_BLOCK,
   ATTESTATION_BLOCK,
+  CV_BLOCK,
+  REVISION_BLOCK,
   DOCUMENT_BLOCK,
   TRIP_BLOCK,
   CYCLONE_BLOCK,
@@ -131,6 +137,18 @@ function renderPre(children: ReactNode) {
         </Board>
       );
     }
+    // Bloc ```cv``` : le CV écrit par Tamilya, ses coordonnées (sur l'appareil) et le PDF A4.
+    // Sans clé : la carte garde les coordonnées tapées pendant que le bloc s'écrit.
+    if (code === `language-${CV_BLOCK}`) {
+      return (
+        <Board>
+          <CvCard spec={textOf(children)} />
+        </Board>
+      );
+    }
+    // Bloc ```revision``` : QCM, vrai ou faux, phrases à trous, cartes à retourner et memory, une question à la fois.
+    // Sans clé : la série en cours garde sa place pendant que le serveur finit la réponse.
+    if (code === `language-${REVISION_BLOCK}`) return <RevisionCard spec={textOf(children)} />;
     // Bloc ```document-a-signer``` : choisir un PDF ou un Word, le remplir, le signer, le tout sur l'appareil.
     if (code === `language-${DOCUMENT_BLOCK}`) {
       return (
@@ -243,7 +261,9 @@ const MarkdownPart = memo(function MarkdownPart({ source }: { source: string }) 
  * rechargent pas quand Tamilya termine.
  */
 export const Markdown = memo(function Markdown({ text }: { text: string }) {
-  const source = groupYouTubeLines(markUnknownWords(separateCardBlocks(stripEmoji(text), CARD_BLOCKS)));
+  // Révision : les emojis restent (choix de l'utilisateur, 2026-12-15), ailleurs Tamilya n'en met pas.
+  const fun = text.includes("```" + REVISION_BLOCK);
+  const source = groupYouTubeLines(markUnknownWords(separateCardBlocks(fun ? text : stripEmoji(text), CARD_BLOCKS)));
   const { head, tail } = splitStableMarkdown(source);
   return (
     <div className="markdown">
