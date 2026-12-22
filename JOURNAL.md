@@ -3,7 +3,7 @@
 Ce journal raconte la construction du site : ce qui a été fait, quand, et surtout **pourquoi**.
 Il est mis à jour après chaque commit.
 
-**Dernier commit noté : `ee60dd7` (2026-12-15, révisions en jeux, CV et carnet de Tamilya)**
+**Dernier commit noté : `0196da0` (2026-12-16, CV animé et retouchable, fichiers joints lus)**
 
 Comment le tenir :
 - après chaque commit, ajouter une ligne datée en haut de la partie « Journal » : ce qui change et pourquoi ;
@@ -38,6 +38,8 @@ Comment le tenir :
 | App Android | Java natif + WebView (dépôt séparé) | Le site se met à jour sans réinstaller l'APK ; Tamilya Connect natif pour marcher sans internet | Réécrire toute l'app |
 | Style | Boutons rose plein, icônes, pas d'emoji | Choix de l'utilisateur après plusieurs essais ; les emojis « ne font pas pro » | Verre sobre, crème, bonbon |
 | Révisions et devoirs | Carte de révision dans le chat (bloc revision : QCM, vrai ou faux, phrase à trous, cartes à retourner, memory), une question à la fois, emojis permis | Demande du 2026-12-15 : Tamilya envoyait un pavé de questions à remplir d'un coup, ennuyeux ; la révision doit être courte et ludique comme ChatGPT. Seule exception à « pas d'emoji » | Questions en liste dans le texte ; bibliothèque de quiz externe (trop lourde pour le débit de Mayotte) |
+| PDF joint lu en local | pdfjs-dist côté serveur (texte du PDF ajouté au message) | Depuis Mayotte, le relais du site en ligne enlevait la pièce jointe : Tamilya disait « j'ai bien reçu ton CV » sans le voir. Le texte passe, même avant la mise en ligne du relais corrigé | Image du PDF (il faudrait un canvas côté serveur, trop lourd) |
+| Retouches du CV | Mêmes retouches pour la feuille et le PDF (edits.ts), 12 polices standard de pdf-lib, style par morceau de texte | Demande du 2026-12-16 : modifier le CV sur place « comme dans Word » ; ce qu'on voit est ce qu'on télécharge, texte gardé lisible par les logiciels de recrutement | PDF fait depuis une image de la page (texte illisible pour les recruteurs) ; style mot par mot (trop lourd pour le PDF) |
 | Fin de phrase en vocal sans bouton | Silero VAD (libre, MIT), dans le navigateur avec onnxruntime-web | Reconnaît une voix humaine, pas seulement un son fort : la route et les travaux ne passent plus pour de la parole ; 3 à 5 ms par paquet | Porte au volume seule (gardée en secours tant que Silero n’est pas chargé) |
 | Reconnaître la voix de la personne | WeSpeaker ResNet34-LM (CC BY 4.0, source citée dans public/voiceprint/LICENCE.txt), allégé en 8 bits par nous (26,5 → 6,7 Mo), calculé dans le téléphone avec onnxruntime-web ; le serveur compare | Gemini ne sait pas qui parle ; gratuit, sans API ; seule l'empreinte voyage, jamais le son ; même moteur que Silero | Modèles plus gros (CAM++ 29 Mo, TitaNet 40 Mo) ; calcul sur le serveur (il faudrait envoyer le son depuis Mayotte, lent) |
 | Retours tactiles | Vibrations courtes | Un son sur chaque bouton « ne fait pas vraie app » | Sons |
@@ -65,6 +67,8 @@ Comment le tenir :
 ---
 
 ## Idées en attente
+
+- **CV : copier n'importe quel modèle avec son visuel** (demande du 2026-12-16). Les 7 mises en page ne savent pas faire une photo, un nom en dégradé, des formations en deux colonnes avec frise, un bandeau dégradé en bas. Piste : Tamilya écrit la page entière (HTML/CSS) d'après l'image du modèle, coordonnées et photo remplies sur l'appareil, PDF par « Enregistrer en PDF » du navigateur ; un PDF modèle transformé en image sur l'appareil avant l'envoi. Il faut d'abord que le relais en ligne laisse passer les images (fait dans `0196da0`, à mettre en ligne).
 
 ### Mon compte : essai sur tablette (noté le 2026-11-25)
 - Essayer la fermeture de la fenêtre flottante avec le bouton retour d’Android, sur la Pad 6.
@@ -143,6 +147,10 @@ Comment le tenir :
 ---
 
 ## Journal (le plus récent en haut)
+
+- **2026-12-16** — CV : écriture animée, retouches comme dans Word, fichiers joints lus (`0196da0` sur develop). Demandes de l'utilisateur pendant ses essais : voir le CV se construire « comme une IA qui construit », avec plusieurs curseurs (5 au plus) ; pouvoir le modifier sur place avant de télécharger (couleur, taille, police, italique…) ; une barre compacte qui n'apparaît qu'au double-clic ; un CV jamais vide même avec peu d'infos ; la conversation qui ne se laissait pas remonter pendant l'animation. Fait : la feuille s'écrit en ~6 s à son propre rythme (`useCvReveal`), curseur « Tamilya » au bout du texte et 4 aides qui arrivent un à un, ligne surlignée, barre d'avancement ; double-clic sur un texte : barre d'une ligne (modèle, police, couleur du CV ; police, taille, gras, italique, souligné, couleur, alignement, supprimer du texte ; annuler, revenir au CV de Tamilya), retouches gardées sur l'appareil, PDF identique ; nom tapé sur la feuille (gardé pour les prochains CV) à la place des cases de coordonnées ; consigne « jamais une page vide » (tâches habituelles d'un poste vraiment occupé, contenu des formations, rien d'inventé) et texte jusqu'à 112 % quand il y a peu de texte. Défilement : remonter d'un pixel lâche le bas (avant, le premier pas du défilement doux, encore « près du bas », recollait la conversation). Aussi : relais qui accepte un fichier joint (à mettre en ligne), PDF joint lu en texte en local, fichier lu avant de vider le champ (« Fichier illisible »), consignes (un métier suffit, rien d'inventé, ne jamais dire qu'un fichier non vu a été reçu). Vérifié : types, lint, 1082 tests (1 échec sans rapport : route `mayotte/une`), PDF retouché ouvert et regardé. Pas encore essayé dans le navigateur : la barre au double-clic et le défilement corrigé.
+
+- **2026-12-16** — Révisions : questions qui varient (`9939db0` sur develop). Tamilya ne repose pas les questions de ses séries précédentes (cette conversation et les autres) et reçoit deux angles tirés au hasard ; la phrase à trous se répond dans la barre du bas. Travail fait dans une autre session, commité à part du CV.
 
 - **2026-12-15** — Révisions en jeux, CV en PDF et carnet de Tamilya (`ee60dd7` sur develop). Révisions : demande de l'utilisateur, Tamilya envoyait un pavé de questions auxquelles répondre d'un coup, « ça donne pas envie » ; la révision doit être courte et fun comme ChatGPT, avec des emojis. Maintenant, « je veux réviser », « fais-moi un QCM » ou « interroge-moi » : une phrase, puis une carte (bloc revision) qui pose une question à la fois (QCM, vrai ou faux, phrase à trous, cartes à retourner, memory), montre la réponse et une explication, compte les bonnes réponses d'affilée, donne le score, fait revoir les erreurs et demande une autre série à Tamilya. Emojis permis dans ces messages seulement. Aide aux devoirs : pas à pas, une question à la fois, sans donner toute la solution. Interrupteur « Révisions et devoirs » (allumé par défaut). Le même commit contient le CV (page A4, coordonnées gardées sur l'appareil, PDF) et le carnet de Tamilya (table awa_gaps : migration `20261229000000` à appliquer sur Supabase). Vérifié : types, lint, tests (1 échec sans rapport : route `mayotte/une`). Carte de révision pas encore essayée dans le site ni avec Gemini.
 
