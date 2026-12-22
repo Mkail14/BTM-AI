@@ -52,17 +52,19 @@ function normalizeError(error: unknown): AIProviderError {
   return new AIProviderError("unavailable", "Erreur inconnue du fournisseur", { cause: error });
 }
 
-/** Photo ou PDF joint : un bloc image ou document avant la question. */
-function toAnthropicMessage({ role, content, attachment }: ChatTurn) {
-  if (!attachment) return { role, content };
-  const block =
+/** Photos ou PDF joints : chacun précédé de son nom (le CV, le modèle…), avant la question. */
+function toAnthropicMessage({ role, content, attachments }: ChatTurn) {
+  if (!attachments?.length) return { role, content };
+  const blocks = attachments.flatMap((attachment) => [
+    { type: "text" as const, text: `Fichier joint « ${attachment.name} » :` },
     attachment.mimeType === "application/pdf"
       ? { type: "document" as const, source: { type: "base64" as const, media_type: "application/pdf" as const, data: attachment.data } }
       : {
           type: "image" as const,
           source: { type: "base64" as const, media_type: attachment.mimeType as "image/jpeg" | "image/png" | "image/webp", data: attachment.data },
-        };
-  return { role, content: [block, { type: "text" as const, text: content }] };
+        },
+  ]);
+  return { role, content: [...blocks, { type: "text" as const, text: content }] };
 }
 
 export function createAnthropicProvider(config: AIConfig): AIProvider {

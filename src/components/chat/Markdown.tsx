@@ -9,6 +9,7 @@ import { splitStableMarkdown } from "@/lib/chat/markdown-split";
 import { separateCardBlocks } from "@/lib/chat/block-fence";
 import { ATTESTATION_BLOCK, SIGNATURES_STEP } from "@/lib/attestation/intent";
 import { CV_BLOCK } from "@/lib/cv/intent";
+import { CV_HTML_BLOCK } from "@/lib/cv/html";
 import { REVISION_BLOCK } from "@/lib/revision/intent";
 import { BARGE_BLOCK } from "@/lib/barge/intent";
 import { DOCUMENT_BLOCK } from "@/lib/document-signe/intent";
@@ -32,6 +33,7 @@ import { YouTubeCard, YouTubeRow } from "./YouTubeCard";
 // quand Tamilya écrit le bloc spécial (carte, QR code, formulaires…).
 const AttestationHebergement = dynamic(() => import("./AttestationHebergement").then((m) => m.AttestationHebergement));
 const CvCard = dynamic(() => import("./CvCard").then((m) => m.CvCard));
+const CvHtmlCard = dynamic(() => import("./CvHtmlCard").then((m) => m.CvHtmlCard));
 const RevisionCard = dynamic(() => import("./RevisionCard").then((m) => m.RevisionCard));
 const SignDocument = dynamic(() => import("./SignDocument").then((m) => m.SignDocument));
 const BargeTickets = dynamic(() => import("./BargeTickets").then((m) => m.BargeTickets));
@@ -70,6 +72,7 @@ const CARD_BLOCKS = [
   BTM_DEVIS_BLOCK,
   ATTESTATION_BLOCK,
   CV_BLOCK,
+  CV_HTML_BLOCK,
   REVISION_BLOCK,
   DOCUMENT_BLOCK,
   TRIP_BLOCK,
@@ -143,6 +146,14 @@ function renderPre(children: ReactNode) {
       return (
         <Board>
           <CvCard spec={textOf(children)} />
+        </Board>
+      );
+    }
+    // Bloc ```cv-html``` : CV copié d'un modèle, page HTML libre dans un cadre sans scripts, et son PDF.
+    if (code === `language-${CV_HTML_BLOCK}`) {
+      return (
+        <Board>
+          <CvHtmlCard spec={textOf(children)} />
         </Board>
       );
     }

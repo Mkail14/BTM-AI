@@ -1,4 +1,5 @@
 import "server-only";
+import { removeChatFiles } from "@/server/services/chat/files-store";
 import { getSupabaseAdminClient } from "@/server/config/supabase-admin";
 import { CODE_RESET_KEY, closeSessions, listAdmins, type AdminAccount } from "./delegation";
 
@@ -89,6 +90,7 @@ export async function resetAdminAccount(userId: string): Promise<ResetResult> {
   }
   await closeSessions(userId);
   const { error: deleteError } = await admin.auth.admin.deleteUser(userId);
+  if (!deleteError) await removeChatFiles(userId).catch(() => {});
   if (deleteError) {
     console.error("[admin] Réinitialisation impossible", deleteError.message);
     return { ok: false, message: "La suppression a échoué : réessaie." };

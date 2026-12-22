@@ -11,6 +11,8 @@
  * donné au modèle quand le message est une suite ou contient des fautes.
  */
 
+import { correctSpelling } from "@/lib/language/spelling";
+
 const strip = (text: string) => text.toLowerCase().normalize("NFD").replace(/\p{Diacritic}/gu, "").replace(/[’`]/g, "'");
 
 /** Abréviations et écritures de SMS sans double sens (« ta », « sa », « ca » sont volontairement absents). */
@@ -80,85 +82,67 @@ const SMS: Record<string, string> = {
   fric: "argent",
   oseille: "argent",
   piaule: "logement",
+  // Écrit comme ça se prononce (trop court pour le dictionnaire), avec un seul sens possible.
+  ke: "que",
+  kel: "quel",
+  kelle: "quelle",
+  kels: "quels",
+  ki: "qui",
+  keske: "qu'est-ce que",
+  kesk: "qu'est-ce que",
+  fo: "faut",
+  // Clés comparées sans accent : « fé » s'écrit fe ; « cé », « jé » seraient « ce », « je », donc absents.
+  fe: "fais",
+  dun: "d'un",
+  dac: "d'accord",
+  dak: "d'accord",
+  daccord: "d'accord",
+  oci: "aussi",
+  osi: "aussi",
+  bi1: "bien",
+  pti: "petit",
+  ptit: "petit",
+  ptite: "petite",
+  parske: "parce que",
+  pask: "parce que",
+  paske: "parce que",
+  komen: "comment",
+  koman: "comment",
+  kom: "comme",
+  kand: "quand",
+  mrc: "merci",
+  mci: "merci",
+  ojd: "aujourd'hui",
+  jsui: "je suis",
+  chuis: "je suis",
+  jcrois: "je crois",
+  jpense: "je pense",
+  jcomprend: "je comprends",
+  jcomprends: "je comprends",
+  tinquiete: "t'inquiète",
+  sava: "ça va",
+  cava: "ça va",
+  mwa: "moi",
+  twa: "toi",
 };
-
-/**
- * Mots que les détecteurs du site cherchent (emploi, actualité, météo, services, repas, barge…).
- * Une faute à une lettre près (« emploie », « metéo », « recrutte ») est ramenée au bon mot.
- */
-const VOCABULARY = [
-  "emploi", "emplois", "travail", "travailler", "boulot", "recrute", "recrutent", "recrutement", "embauche", "embauchent",
-  "entreprise", "entreprises", "societe", "societes", "magasin", "restaurant", "boutique", "artisan",
-  "actualite", "actualites", "journal", "journaux", "meteo", "cyclone", "cyclones", "temperature", "pluie",
-  "habitants", "population", "commune", "communes", "mairie", "prefecture", "hopital", "pharmacie", "dispensaire", "gendarmerie", "banque",
-  "barge", "ticket", "tickets", "devis", "attestation", "hebergement", "itineraire", "trajet", "chanson",
-  "offre", "offres", "stage", "alternance", "chomage", "candidature", "postuler",
-  "permis", "examen", "logement", "loyer", "impots", "papiers", "passeport",
-  "mamoudzou", "dzaoudzi", "koungou", "dembeni", "tsingoni", "sada", "chirongui", "bandrele", "ouangani", "pamandzi", "mtsamboro", "acoua", "boueni", "kani", "chiconi", "mtsangamouji",
-];
-const VOCABULARY_SET = new Set(VOCABULARY);
-
-/** Distance d'édition (une lettre en plus, en moins, changée, ou deux lettres échangées). */
-function distance(a: string, b: string, max: number): number {
-  if (Math.abs(a.length - b.length) > max) return max + 1;
-  const rows: number[][] = [];
-  for (let i = 0; i <= a.length; i++) {
-    rows[i] = [i];
-    for (let j = 1; j <= b.length; j++) rows[i][j] = i === 0 ? j : 0;
-  }
-  for (let i = 1; i <= a.length; i++) {
-    for (let j = 1; j <= b.length; j++) {
-      const cost = a[i - 1] === b[j - 1] ? 0 : 1;
-      rows[i][j] = Math.min(rows[i - 1][j] + 1, rows[i][j - 1] + 1, rows[i - 1][j - 1] + cost);
-      if (i > 1 && j > 1 && a[i - 1] === b[j - 2] && a[i - 2] === b[j - 1]) rows[i][j] = Math.min(rows[i][j], rows[i - 2][j - 2] + 1);
-    }
-  }
-  return rows[a.length][b.length];
-}
-
-/**
- * Le mot du vocabulaire à une lettre près (faute de frappe), ou null. Un mot qui n'est que le
- * mot du vocabulaire avec une terminaison en plus ou en moins (« stages », « travaille ») est juste, pas une faute.
- */
-function nearest(word: string): string | null {
-  if (word.length < 6 || VOCABULARY_SET.has(word)) return null;
-  let best: string | null = null;
-  let bestDistance = 2;
-  for (const candidate of VOCABULARY) {
-    if (word.startsWith(candidate) || candidate.startsWith(word)) continue;
-    const d = distance(word, candidate, 1);
-    if (d < bestDistance) {
-      best = candidate;
-      bestDistance = d;
-    }
-  }
-  return best;
-}
 
 const WORD = /[\p{L}][\p{L}\p{N}]*/gu;
 
 /**
- * Message remis au propre : abréviations, familier et fautes des mots importants corrigés.
- * `changes` : combien de mots ont été changés (0 : le message était déjà propre).
+ * Message remis au propre : abréviations et familier traduits, puis orthographe corrigée avec le
+ * dictionnaire (fautes de frappe, fautes « à l'oreille », apostrophe oubliée, mots collés, espace
+ * mal placée : src/lib/language/spelling.ts). `changes` : combien de mots ont été changés (0 : déjà propre).
  */
 export function cleanMessage(message: string): { text: string; changes: number } {
   let changes = 0;
-  const text = message.replace(WORD, (word) => {
-    const key = strip(word);
-    const sms = SMS[key];
-    if (sms !== undefined) {
-      if (strip(sms) === key) return word;
-      changes += 1;
-      return sms;
-    }
-    const close = nearest(key);
-    if (close) {
-      changes += 1;
-      return close;
-    }
-    return word;
+  const expanded = message.replace(WORD, (word) => {
+    const sms = SMS[strip(word)];
+    if (sms === undefined || strip(sms) === strip(word)) return word;
+    changes += 1;
+    return sms;
   });
-  return { text, changes };
+  const spelled = correctSpelling(expanded);
+  return { text: spelled.text, changes: changes + spelled.changes };
 }
 
 /** Début de phrase d'une suite : « et à Dembéni ? », « pareil », « et maintenant ? »… */

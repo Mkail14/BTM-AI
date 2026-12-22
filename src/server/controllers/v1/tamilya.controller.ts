@@ -187,7 +187,7 @@ export async function POST(request: NextRequest) {
       flow.step("guard", false, "image invalide");
       return fail(400, "invalid_request");
     }
-    question.attachment = { name: "photo", mimeType, data };
+    question.attachments = [{ name: "photo", mimeType, data }];
   }
   if (parsed.data.audio) {
     const [, mimeType, data] = AUDIO_PATTERN.exec(parsed.data.audio) ?? [];
@@ -195,7 +195,7 @@ export async function POST(request: NextRequest) {
       flow.step("guard", false, "audio invalide");
       return fail(400, "invalid_request");
     }
-    question.attachment = { name: "vocal", mimeType, data };
+    question.attachments = [{ name: "vocal", mimeType, data }];
   }
   flow.step("guard", true);
 
@@ -247,7 +247,7 @@ export async function POST(request: NextRequest) {
       messages,
       persona: true,
       // Photo lue (emploi du temps, document) : la réponse peut être plus longue.
-      maxOutputTokens: Math.min(ai.config.maxOutputTokens, question.attachment ? 2048 : 1024),
+      maxOutputTokens: Math.min(ai.config.maxOutputTokens, question.attachments ? 2048 : 1024),
       signal: AbortSignal.any([request.signal, AbortSignal.timeout(Math.min(ai.config.timeoutMs, 40_000))]),
       onAttempt: (slotId, error) => {
         if (!error) answeredBy = slotId;

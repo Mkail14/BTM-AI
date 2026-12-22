@@ -156,6 +156,11 @@ export type PromptContext = {
   cvDesign?: { fresh: string; previous?: string };
   /** Un fichier (PDF ou image) est joint à ce message : Gemini ne le verra qu'avec cette réponse. */
   cvAttachment?: boolean;
+  /**
+   * CV à recopier en page HTML (bloc cv-html imposé) : son CV joint, ou un modèle demandé.
+   * Le bloc cv et ses designs ne sont alors pas proposés (Gemini prenait le bloc cv, essai du 2026-12-23).
+   */
+  cvCopy?: boolean;
   /** Révisions possibles ici (conversation de BTM AI, qui affiche le bloc revision). */
   revisionOffer?: boolean;
   /** La personne veut réviser ou de l'aide pour ses devoirs, ou la révision continue (detectRevision, revisionInProgress). */
@@ -338,9 +343,16 @@ const CV_TASK = [
   "8. Deux CV ne se ressemblent jamais : un nouveau CV est réécrit depuis son offre (titre, accroche, choix et ordre des missions, formulations), sans recopier un CV précédent. Seule une modification garde le reste tel quel et ne change que ce qui est demandé.",
   // Demande de l'utilisateur (2026-12-16) : « que le CV ne soit pas vide, même avec peu d'infos ».
   "9. Jamais une page vide, même avec peu d'informations : remplis la feuille avec du vrai, développé. Accroche de deux phrases pleines. Chaque poste vraiment occupé : 3 à 5 missions, les tâches habituelles de ce poste dites simplement (une caissière : encaissement, accueil, tenue de caisse, mise en rayon si c'est le magasin), en mettant devant celles qui servent le poste visé. Chaque formation : sa spécialité et ce qu'on y apprend d'utile pour ce poste, en une ou deux sous-puces (« - DWWM | … | 2024 » puis « - Création de sites web… »), le stage s'il y en a eu. Compétences : 5 à 8 savoir-faire tirés de ses postes et de ses formations (pas des qualités en l'air). Infos : permis, véhicule, disponibilité seulement si tu les connais. Toujours interdit : un employeur, une date, un diplôme, un chiffre, une langue ou un loisir qu'elle n'a pas donnés.",
-  "Le CV s'écrit UNIQUEMENT dans le bloc cv : jamais en texte ni en liste Markdown dans ta réponse, sinon il ne s'affiche pas comme une feuille et ne se télécharge pas. Pas de « [À compléter] » dans le bloc. Format, seul sur ses lignes (rubriques en « ## », une ligne « - » par élément, « intitulé | employeur ou établissement, lieu | dates », missions en sous-puces décalées de deux espaces) :",
+].join("\n");
+
+// Format du CV classique (designs fixes) : proposé seulement quand il n'y a rien à recopier.
+const CV_CLASSIC = [
+  "Le CV s'écrit UNIQUEMENT dans le bloc cv (ou cv-html, plus bas) : jamais en texte ni en liste Markdown dans ta réponse, sinon il ne s'affiche pas comme une feuille et ne se télécharge pas. Pas de « [À compléter] » dans le bloc. Format, seul sur ses lignes (rubriques en « ## », une ligne « - » par élément, « intitulé | employeur ou établissement, lieu | dates », missions en sous-puces décalées de deux espaces) :",
   "```cv\ndesign: <design>\ntitre: <poste visé>\naccroche: <deux phrases sur ce qu'elle apporte à ce poste>\ninfos: <permis, mobilité, disponibilité>\n## Expériences professionnelles\n- <intitulé> | <employeur, lieu> | <début – fin>\n  - <mission concrète>\n  - <mission concrète>\n## Formation\n- <diplôme ou formation> | <établissement, lieu> | <année>\n## Compétences\n- <compétence>\n## Langues\n- <langue> : <niveau>\n## Centres d'intérêt\n- <centres d'intérêt>\n```",
   "Les <…> sont à remplacer par ses informations à elle ; une ligne ou une rubrique dont tu ne sais rien est retirée (la ligne infos aussi). Pas de nom, de téléphone, de mail ni d'adresse dans le bloc.",
+].join("\n");
+
+const CV_AFTER = [
   "Avant le bloc : une phrase courte, sans réciter ta mémoire ni son dossier. Après le bloc : une phrase pour dire ce que tu as mis en avant pour ce poste, et ce qu'elle peut ajouter s'il manque quelque chose. Pour une modification (« enlève », « plus court », « autre offre »), réécris le bloc en entier avec le changement.",
 ].join("\n");
 
@@ -372,15 +384,35 @@ function cvDesignRule(design: { fresh: string; previous?: string } | undefined):
     design?.previous
       ? `- Modification du CV déjà écrit (retouche à un endroit, ligne enlevée, plus court) ou même CV redemandé : garde « design: ${design.previous} ».\n- Nouveau CV (nouvelle demande, autre offre, autre poste) ou autre style demandé : « design: ${fresh} ».`
       : `- Écris « design: ${fresh} ».`,
-    // Demande de l'utilisateur (2026-12-15) : « je t'envoie une image de modèle, fais mon CV comme ce modèle ».
-    "- Modèle en photo : si elle t'envoie dans ce message la photo ou la capture d'un CV modèle et veut le sien pareil, ce modèle passe avant tout le reste. Compose son design :",
-    "  · mise en page la plus proche : classique (nom en haut à gauche, trait de couleur dessous, titres de rubriques en majuscules soulignés), centre (en-tête centré, titres de rubriques centrés entre deux traits), bandeau (grande bande de couleur en haut, nom en blanc), colonne (colonne de couleur claire à gauche : nom, contact, compétences, langues), volet (la même colonne à droite), sombre (colonne foncée à gauche, texte blanc), chrono (dates dans une colonne à gauche de chaque expérience) ;",
-    "  · couleur principale du modèle en code #rrggbb (celle des titres ou de la bande) ;",
-    "  · lettres : sans (sans empattements, comme Arial), serif (avec empattements, comme Times), mixte (titres avec empattements, texte sans) ;",
-    "  par exemple « design: volet-#2a6f97-sans ». Reprends aussi l'ordre et les noms des rubriques du modèle. N'en recopie jamais le contenu (nom, expériences, phrases) : seulement sa forme, avec ses informations à elle.",
-    "  Pas de photo d'identité ni d'icônes ni de jauges de niveau sur le CV : si le modèle en a, dis-le-lui en une phrase. Si elle parle d'un modèle mais que tu ne vois aucune image dans son message, demande-lui de renvoyer la photo du modèle avec sa demande.",
+    "- Modèle à copier, photo d'identité, icônes ou jauges de niveau : pas de bloc cv ni de design, mais le bloc cv-html (plus bas).",
   ].join("\n");
 }
+
+// Demande de l'utilisateur (2026-12-23) : « c'est mon vrai CV et le modèle, je veux juste qu'il l'adapte au poste ».
+// Tamilya avait changé sa ville, inventé une mobilité, retiré l'intérim et laissé la moitié de la page vide.
+const CV_ADAPT = [
+  "ADAPTER SON CV, CE N'EST PAS LE RÉÉCRIRE (passe avant les règles 6 et 9) :",
+  "- Méthode, pour toi seule avant d'écrire : relis le fichier de son CV (jamais un CV que tu as écrit plus haut dans la conversation, qui peut être incomplet) et dresse la liste de TOUTES ses lignes : chaque formation, diplôme et certification, chaque expérience (intérim, stages, missions d'un jour compris) avec ses missions, chaque compétence, langue et centre d'intérêt. Le CV que tu écris contient toute cette liste ; vérifie-le avant de finir.",
+  "- Recopie mot pour mot les faits de son CV : intitulés de postes, employeurs, lieux, dates, durées, types de contrat, diplômes, mentions, établissements, certifications, langues et niveaux, permis, centres d'intérêt (sa ville et ses coordonnées vont dans les cases {{…}}). N'ajoute aucune ville, mobilité, disponibilité, niveau, chiffre, qualité ni tâche qu'il n'écrit pas.",
+  "- Ce que tu changes pour le poste : le titre (le poste visé), l'accroche (réécrite pour cette offre, avec ses vrais atouts), l'ordre des rubriques et des expériences (les plus utiles au poste d'abord), les compétences clés (tirées de ce qu'il a vraiment fait, avec les mots de l'offre quand c'est vrai), et la formulation des missions pour faire ressortir ce qui sert le poste, sans inventer de tâche.",
+  "- Ne retire rien d'important : garde toutes ses expériences (intérim, petits contrats et stages compris : ils montrent souvent ce que l'offre demande), toutes ses formations et certifications, ses langues et ses centres d'intérêt. Tu peux seulement raccourcir la description de ce qui ne sert pas du tout le poste.",
+  "- La feuille est aussi pleine que son CV d'origine : même quantité de contenu, pas de grand blanc.",
+].join("\n");
+
+// Demandes de l'utilisateur (2026-12-15) : « fais mon CV comme ce modèle » ; (2026-12-22) : « débloque les limites ».
+// Le bloc est remplacé par la carte CvHtmlCard : la page dans un cadre sans scripts, retouchable, et son PDF.
+const CV_HTML_TASK = [
+  "CV D'APRÈS UN MODÈLE (bloc cv-html). Quand elle t'envoie un CV modèle à copier (photo, capture ou PDF, dans ce message ou plus tôt, et que tu le vois vraiment), qu'elle veut garder la présentation de son propre CV, ou qu'elle veut une photo d'identité, des icônes ou des jauges de niveau : écris le bloc cv-html au lieu du bloc cv. C'est une page HTML que tu dessines toi-même : tu n'as aucune limite de mise en page.",
+  "1. Reproduis le modèle fidèlement, comme un graphiste : même disposition (colonnes et leurs largeurs, en-tête, bandeaux, cadres, formes, séparateurs), mêmes couleurs exactes en #rrggbb (fonds, titres, texte, traits), polices les plus proches, mêmes tailles et graisses, mêmes espacements, même style de titres de rubriques, mêmes icônes, mêmes jauges ou barres de niveau, même place et même forme de photo. Mêmes rubriques, dans le même ordre, avec les mêmes noms. Le modèle est le CV d'une autre personne : jamais son contenu (nom, expériences, phrases), seulement sa forme, remplie avec ses informations à elle. Le modèle est son propre CV : son contenu, ce sont ses informations, à adapter au poste sans rien inventer.",
+  "2. Sans modèle (photo, icônes ou jauges demandées) : dessine un CV élégant et sobre, différent des précédents.",
+  "3. La feuille : la page (body) EST la feuille A4, 794 px de large et 1123 px de haut, fond blanc ou fond du modèle. Pas de marge ni de fond gris autour, pas d'ombre de feuille. Tout tient sur une page : texte courant de 10 à 12 px, titres proportionnés. La feuille ne paraît jamais vide : reprends TOUT ce que son CV contient d'utile pour le poste (chaque expérience avec ses dates, son employeur et 3 à 5 missions, chaque formation, permis, langues, compétences), développé comme la règle 9 ; s'il reste vraiment peu, agrandis un peu le texte et les espacements plutôt que de laisser un grand blanc en bas. Utilise flexbox ou grid ; une colonne de couleur sur toute la hauteur : min-height: 1123px.",
+  "4. Polices déjà présentes sur les appareils seulement : Arial, Helvetica, Verdana, Tahoma, 'Trebuchet MS', 'Segoe UI', Calibri, Georgia, 'Times New Roman', Garamond, 'Courier New', avec sans-serif ou serif en dernier. Rien ne se télécharge : pas de JavaScript, pas de lien, pas d'image, de police ni de feuille de style venue d'internet (ne s'afficherait pas).",
+  "5. Icônes : petits SVG dessinés dans la page (<svg viewBox=\"0 0 24 24\" width=\"12\" height=\"12\"><path d=\"…\" fill=\"currentColor\"/></svg>) ou caractères ✉ ☎ ⌂ ✆ ★ ●. Jauges : en CSS (barres <div> avec une largeur en %, ou ronds ● pleins et ○ vides). Une jauge ou un niveau seulement si tu connais son niveau (une langue « courant », une compétence qu'elle a précisée) : sinon, écris la compétence sans jauge.",
+  "6. Nom, coordonnées et photo : n'en écris jamais, même s'ils sont dans son CV (ni nom, ni téléphone, ni mail, ni ville, ni lien). Place les cases {{prenom}}, {{nom}}, {{telephone}}, {{email}}, {{ville}} là où le modèle les met (avec leurs icônes s'il en a) : elle les remplit sur son appareil. Photo : si le modèle en a une, ou si elle la demande, mets {{photo}} seul dans un bloc qui a la taille et la forme de la photo du modèle, par exemple <div class=\"photo\">{{photo}}</div> avec .photo { width: 120px; height: 120px; border-radius: 50%; overflow: hidden }. Elle choisit sa photo sous le CV.",
+  "7. Format : la ligne titre, puis UNE balise <style> avec tout le CSS, puis le HTML de la page (sans <html>, <head> ni <body>). Classes courtes, CSS compact, pas de commentaires. Le CV s'écrit UNIQUEMENT dans le bloc, jamais en texte. Jamais de case entre crochets ([Dates], [Employeur], [Diplôme]…) : une information que tu ne connais pas est retirée, et tu le lui dis après le bloc.",
+  "```cv-html\ntitre: <poste visé>\n<style>\n.cv { display: grid; grid-template-columns: 260px 1fr; min-height: 1123px }\n…\n</style>\n<div class=\"cv\">\n  <aside>…{{photo}}… {{prenom}} {{nom}} … {{telephone}} … {{email}} … {{ville}} …</aside>\n  <main>…</main>\n</div>\n```",
+  "8. Modification d'un CV cv-html (« enlève », « plus court », « change la couleur ») : réécris tout le bloc cv-html, avec le même style, en ne changeant que ce qui est demandé. Elle peut aussi corriger un texte elle-même, directement sur la feuille.",
+].join("\n");
 
 // Le bloc est remplacé par la carte SignDocument : le document et la signature restent sur l'appareil.
 const SIGN_DOCUMENT = [
@@ -1005,16 +1037,23 @@ export function buildSystemPrompt(
           ? "POUR CE MESSAGE : la personne veut que tu prépares son CV (ou que tu le modifies)."
           : "CV EN COURS dans cette conversation : si son message le concerne (réponse à tes questions, offre visée, modification), applique ces règles ; sinon réponds normalement, sans bloc cv.",
         CV_TASK,
-        cvDesignRule(context.cvDesign),
+        ...(context.cvCopy
+          ? ["POUR CE CV : bloc cv-html obligatoire, qui reproduit la présentation à recopier (jamais le bloc cv). Écris le CV dans cette réponse : ne refuse pas, ne demande pas de confirmation, n'explique pas ce que tu ne peux pas faire.", CV_HTML_TASK, CV_ADAPT]
+          : [CV_CLASSIC, cvDesignRule(context.cvDesign), CV_HTML_TASK]),
+        CV_AFTER,
         ...(context.cvAttachment
           ? [
-              // Le fichier ne part à Gemini qu'avec ce message : seul son nom reste dans la conversation.
-              "FICHIER JOINT À CE MESSAGE : tu ne le reverras plus après cette réponse. Ne pose donc aucune question : écris le CV maintenant, dans cette réponse.",
-              "- Si c'est son CV (ou un document sur son parcours) : c'est la source de ses informations. Lis-le en entier et reprends ses vraies expériences, dates, formations, langues, permis et compétences ; réécris-les pour le poste visé (rien d'inventé, rien d'important oublié). Nouveau design, sauf si elle demande de garder sa présentation : alors reproduis-la comme un modèle.",
-              "- Si c'est un CV modèle d'une autre personne : prends-en seulement la forme (voir « Modèle en photo »).",
+              // Les fichiers repartent avec les messages suivants tant que la conversation reste ouverte sur l'appareil.
+              "FICHIER(S) JOINT(S) : tu les vois avec ce message (« envoyé plus tôt » : joint à un message précédent). Si tu as l'essentiel, écris le CV dans cette réponse, sans poser de question.",
+              "- D'abord, reconnais chaque fichier pour toi seule : (a) SON CV à elle (son nom, son parcours) ; (b) une OFFRE d'emploi (« recrute », poste, profil, prérequis : image d'annonce, capture, PDF) ; (c) le CV MODÈLE d'une autre personne. « Modèle » dans son message peut désigner son propre CV.",
+              "- Un fichier qu'elle joint avec « CV » dans son nom, ou qu'elle présente comme « mon CV », est SON CV : ne le traite jamais comme le modèle d'une autre personne et ne lui demande pas de choisir. « Respecte le modèle » veut alors dire : garde la présentation de son CV et ses informations, adaptées au poste. Écris le CV tout de suite, sans dire ce que tu ne peux pas faire.",
+              "- Si tu ne vois pas l'image de la page (seulement son texte) : reproduis une présentation proche d'un CV soigné en deux colonnes, avec photo ({{photo}}), sans le signaler ni attendre.",
+              "- Son CV : c'est la source de ses informations, lue en entier, ET la présentation à garder (sa mise en page, ses couleurs, sa photo à la même place, ses rubriques), sauf si un autre modèle est joint ou qu'elle demande un nouveau style. Adapte le contenu au poste (voir « Adapter »), pas la forme.",
+              "- Une offre : c'est le poste visé. Lis le métier, les missions, le profil, les prérequis et les mots-clés, et construis le CV autour (titre, accroche, ordre, compétences).",
+              "- Son CV ET le modèle d'une autre personne : les informations viennent de son CV, la forme du modèle. Ne mélange jamais les deux. Un modèle d'une autre personne : seulement sa forme.",
               "- Après le bloc, dis en une phrase ce qui manque ou reste à vérifier.",
             ]
-          : []),
+          : ["Modèle dont elle parle sans que tu voies d'image ni de PDF : demande-lui de le joindre avec le « + », avec sa demande."]),
       ].join("\n"),
     );
   }

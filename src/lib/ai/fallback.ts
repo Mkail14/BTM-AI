@@ -100,6 +100,7 @@ export function createFallbackProvider(entries: readonly ChainEntry[], options: 
 
       let winner: Attempt | null = null;
       let lastError: AIProviderError | null = null;
+      let empty: Attempt | null = null;
       const win = (attempt: Attempt) => {
         winner = attempt;
         for (const other of [...running]) if (other !== attempt) cancel(other);
@@ -119,7 +120,14 @@ export function createFallbackProvider(entries: readonly ChainEntry[], options: 
           if (input.signal.aborted) throw new AIProviderError("aborted", "Requête annulée");
           if (!winner && running.size === 0) {
             const next = pending.shift();
-            if (!next) throw lastError ?? new AIProviderError("aborted", "Requête annulée");
+            if (!next) {
+              // Toutes vides : la première réponse vide reste la réponse (comme avant).
+              if (empty) {
+                yield* empty.held;
+                return;
+              }
+              throw lastError ?? new AIProviderError("aborted", "Requête annulée");
+            }
             start(next);
           }
 
@@ -177,6 +185,15 @@ export function createFallbackProvider(entries: readonly ChainEntry[], options: 
           running.delete(attempt);
           if (event.kind === "end") {
             if (winner !== attempt) {
+              // Fin sans aucun mot (pas un refus) alors qu'une autre API peut répondre : on la laisse essayer.
+              // Une API qui ne lit pas les images finissait vide la première et l'emportait (essai du 2026-12-23).
+              const refused = attempt.held.some((chunk) => chunk.type === "finish" && chunk.reason === "refusal");
+              if (!refused && (running.size > 0 || pending.length > 0)) {
+                empty = attempt;
+                recordFailure(healthId, "unavailable", "Réponse vide");
+                if (slotId) input.onAttempt?.(slotId, "unavailable");
+                continue;
+              }
               // Fin sans aucun mot : c'est quand même la réponse.
               win(attempt);
               yield* attempt.held;

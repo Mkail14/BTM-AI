@@ -6,7 +6,7 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import { IconPlus } from "@/components/ui/icons";
 import { guessDriveFolder } from "@/lib/drive/folders";
 import { DRIVE_UPLOAD_MESSAGES, uploadToDrive } from "@/lib/drive/upload";
-import { CHAT_ATTACHMENT_MAX_BYTES, isChatAttachmentType } from "@/lib/chat/attachment";
+import { CHAT_ATTACHMENT_MAX_BYTES, isChatAttachmentType, PREVIEW_SUFFIX, type SentFile } from "@/lib/chat/attachment";
 import type { ChatAttachment } from "@/lib/chat/types";
 
 /**
@@ -17,15 +17,9 @@ import type { ChatAttachment } from "@/lib/chat/types";
  * (demande de l'utilisateur, 2026-11-26). Sans onFile (aperçu de l'accueil), il part dans le Drive.
  */
 
-/** Fichier joint par le « + » à la prochaine question, si Tamilya sait le lire. */
-export type SentFile = {
-  name: string;
-  /** null : format ou poids que Tamilya ne sait pas lire (`unreadable` dit pourquoi). */
-  attachment: ChatAttachment | null;
-  unreadable: string | null;
-};
+export type { SentFile };
 
-const ITEM = "flex w-full items-center gap-3 px-3 py-2.5 text-left text-sm font-medium hover:bg-bg-muted disabled:cursor-progress";
+const ITEM ="flex w-full items-center gap-3 px-3 py-2.5 text-left text-sm font-medium hover:bg-bg-muted disabled:cursor-progress";
 
 function Item({ icon: Icon, onClick, disabled, children }: { icon: LucideIcon; onClick: () => void; disabled?: boolean; children: ReactNode }) {
   return (
@@ -69,8 +63,39 @@ async function shrinkPhoto(file: File): Promise<Blob | null> {
   }
 }
 
+/**
+ * Première page d'un PDF en image (1240 px de large, JPEG) : la mise en page d'un CV modèle se voit
+ * alors pour tous les modèles d'IA, même ceux qui ne lisent que le texte d'un PDF. Null si le PDF
+ * ne s'ouvre pas (protégé, abîmé) : il part quand même, seul.
+ */
+async function pdfFirstPage(file: File): Promise<ChatAttachment | null> {
+  try {
+    const pdfjs = await import("pdfjs-dist/legacy/build/pdf.mjs");
+    // Le « worker » est copié avec sa version dans l'adresse (scripts/copy-vad.mjs).
+    pdfjs.GlobalWorkerOptions.workerSrc = `/pdfjs/${pdfjs.version}/pdf.worker.min.mjs`;
+    const task = pdfjs.getDocument({ data: new Uint8Array(await file.arrayBuffer()) });
+    const doc = await task.promise;
+    try {
+      const page = await doc.getPage(1);
+      const base = page.getViewport({ scale: 1 });
+      const viewport = page.getViewport({ scale: 1240 / base.width });
+      const canvas = document.createElement("canvas");
+      canvas.width = Math.round(viewport.width);
+      canvas.height = Math.round(viewport.height);
+      await page.render({ canvas, viewport }).promise;
+      const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, "image/jpeg", 0.85));
+      if (!blob || blob.size > CHAT_ATTACHMENT_MAX_BYTES) return null;
+      return { name: `${file.name}${PREVIEW_SUFFIX}`, mimeType: "image/jpeg", data: await toBase64(blob) };
+    } finally {
+      await task.destroy();
+    }
+  } catch {
+    return null;
+  }
+}
+
 /** Copie lisible par Tamilya (image ou PDF de 4 Mo au plus), ou la raison pour laquelle elle ne la lira pas. */
-async function readForChat(file: File): Promise<Pick<SentFile, "attachment" | "unreadable">> {
+async function readForChat(file: File): Promise<Pick<SentFile, "attachment" | "unreadable" | "preview">> {
   const tooBig = "Trop lourd pour que Tamilya le lise (4 Mo au plus).";
   if (file.type.startsWith("image/") && (!isChatAttachmentType(file.type) || file.size > CHAT_ATTACHMENT_MAX_BYTES)) {
     const photo = await shrinkPhoto(file);
@@ -85,13 +110,21 @@ async function readForChat(file: File): Promise<Pick<SentFile, "attachment" | "u
   for (let attempt = 0; attempt < 2; attempt += 1) {
     try {
       const data = await toBase64(file);
-      if (data) return { attachment: { name: file.name, mimeType: file.type, data }, unreadable: null };
+      if (data) {
+        const attachment = { name: file.name, mimeType: file.type, data };
+        return file.type === "application/pdf" ? { attachment, unreadable: null, preview: await pdfFirstPage(file) } : { attachment, unreadable: null };
+      }
     } catch {
       // Réessayé une fois, un peu plus tard.
     }
     await new Promise((resolve) => setTimeout(resolve, 400));
   }
   return { attachment: null, unreadable: "Fichier illisible. S'il est ouvert dans un autre programme, ferme-le, puis joins-le à nouveau." };
+}
+
+/** Fichiers glissés sur la conversation (souris) : lus comme ceux du « + », dans l'ordre. */
+export function readFilesForChat(files: readonly File[]): Promise<SentFile[]> {
+  return Promise.all(files.map(async (file) => ({ name: file.name, ...(await readForChat(file)) })));
 }
 
 export function PlusMenu({ disabled = false, onFile }: { disabled?: boolean; onFile?: (file: SentFile) => void }) {
@@ -120,37 +153,43 @@ export function PlusMenu({ disabled = false, onFile }: { disabled?: boolean; onF
     };
   }, [open]);
 
-  /** Photo, scan, image ou PDF : joint à la conversation (onFile), sinon rangé dans le Google Drive de la personne. */
+  /**
+   * Photos, scans, images ou PDF (plusieurs d'un coup : un CV et le modèle à copier) : joints à la
+   * conversation (onFile, un appel par fichier), sinon rangés dans le Google Drive de la personne.
+   */
   const send = async (input: HTMLInputElement, photo = false) => {
-    const picked = input.files?.[0];
-    if (!picked) return;
-    const file = photo ? datedPhoto(picked) : picked;
+    const files = Array.from(input.files ?? [], (picked) => (photo ? datedPhoto(picked) : picked));
+    if (!files.length) return;
     setProblem(null);
     setSent(null);
     if (onFile) {
-      // Le menu se ferme : la vignette dans la barre montre que le fichier est joint.
+      // Le menu se ferme : les vignettes dans la barre montrent que les fichiers sont joints.
       setOpen(false);
-      // Champ vidé seulement après la lecture : vidé avant, le navigateur pouvait lâcher le fichier.
-      const read = await readForChat(file);
+      // Champ vidé seulement après la lecture : vidé avant, le navigateur pouvait lâcher les fichiers.
+      const read = await Promise.all(files.map(async (file) => ({ name: file.name, ...(await readForChat(file)) })));
       input.value = "";
-      onFile({ name: file.name, ...read });
+      read.forEach(onFile);
       return;
     }
-    setSending(`Envoi de ${file.name}…`);
-    const failure = await uploadToDrive(file, guessDriveFolder(file.name));
+    let failure: Awaited<ReturnType<typeof uploadToDrive>> = null;
+    for (const file of files) {
+      setSending(`Envoi de ${file.name}…`);
+      failure = await uploadToDrive(file, guessDriveFolder(file.name));
+      if (failure === "not-connected") {
+        setProblem(
+          <>
+            Relie d&apos;abord ton Google Drive :{" "}
+            <Link href="/documents" className="font-medium underline">
+              Mes documents
+            </Link>
+          </>,
+        );
+      } else if (failure) setProblem(DRIVE_UPLOAD_MESSAGES[failure]);
+      if (failure) break;
+    }
     input.value = "";
     setSending(null);
-    if (failure === "not-connected") {
-      setProblem(
-        <>
-          Relie d&apos;abord ton Google Drive :{" "}
-          <Link href="/documents" className="font-medium underline">
-            Mes documents
-          </Link>
-        </>,
-      );
-    } else if (failure) setProblem(DRIVE_UPLOAD_MESSAGES[failure]);
-    else setSent(`${file.name} est rangé dans ton Drive.`);
+    if (!failure) setSent(files.length === 1 ? `${files[0].name} est rangé dans ton Drive.` : `${files.length} fichiers sont rangés dans ton Drive.`);
   };
 
   return (
@@ -175,8 +214,8 @@ export function PlusMenu({ disabled = false, onFile }: { disabled?: boolean; onF
         )}
       </button>
       <input ref={camera} type="file" accept="image/*" capture="environment" hidden onChange={(event) => void send(event.target, true)} />
-      {/* Sans « accept » : PDF, scan, ou image déjà dans le téléphone (galerie, capture d'écran). */}
-      <input ref={picker} type="file" hidden onChange={(event) => void send(event.target)} />
+      {/* Sans « accept » : PDF, scan, ou image déjà dans le téléphone (galerie, capture d'écran). Plusieurs d'un coup. */}
+      <input ref={picker} type="file" multiple hidden onChange={(event) => void send(event.target)} />
 
       {open ? (
         <div
@@ -188,7 +227,7 @@ export function PlusMenu({ disabled = false, onFile }: { disabled?: boolean; onF
               Prendre une photo
             </Item>
             <Item icon={CloudUpload} onClick={() => picker.current?.click()} disabled={sending !== null}>
-              {onFile ? "Joindre une image ou un PDF" : "Envoyer un document ou une image"}
+              {onFile ? "Joindre des images ou des PDF" : "Envoyer des documents ou des images"}
             </Item>
           </div>
           {sending ? (

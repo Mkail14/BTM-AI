@@ -2,6 +2,7 @@ import "server-only";
 import { NextResponse, type NextRequest } from "next/server";
 import { conversationIdSchema, importConversationSchema } from "@/lib/chat/validation";
 import { apiError, rateLimit, readJson, type Auth } from "@/server/middlewares/api";
+import { removeChatFiles } from "@/server/services/chat/files-store";
 import { RATE_LIMIT_POLICIES } from "@/server/middlewares/rate-limit";
 import * as conversations from "@/server/services/conversations/conversations.service";
 
@@ -54,12 +55,14 @@ export async function messages(_request: NextRequest, { supabase }: Auth, ctx: B
 }
 
 /** DELETE /api/conversations/[id] : supprime une conversation et ses messages. */
-export async function remove(_request: NextRequest, { supabase }: Auth, ctx: ById) {
+export async function remove(_request: NextRequest, { supabase, user }: Auth, ctx: ById) {
   const id = conversationIdSchema.safeParse((await ctx.params).id);
   if (!id.success) return apiError("not_found", 404);
 
   try {
     if (!(await conversations.remove(supabase, id.data))) return apiError("not_found", 404);
+    // Ses photos et PDF gardés pour Tamilya partent avec elle.
+    await removeChatFiles(user.id, id.data).catch((error: unknown) => console.error("[conversations] Fichiers joints non effacés", error));
     return new NextResponse(null, { status: 204 });
   } catch (error) {
     console.error("[conversations] Suppression impossible", error);

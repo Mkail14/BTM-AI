@@ -174,8 +174,11 @@ export function createGeminiProvider(config: AIConfig): AIProvider {
             contents: [
               ...messages.map((m) => ({
                 role: m.role === "assistant" ? "model" : "user",
-                // Photo ou PDF joint : donné au modèle avant la question.
-                parts: [...(m.attachment ? [{ inlineData: { mimeType: m.attachment.mimeType, data: m.attachment.data } }] : []), { text: m.content }],
+                // Photos ou PDF joints : chacun précédé de son nom (le CV, le modèle…), avant la question.
+                parts: [
+                  ...(m.attachments ?? []).flatMap((file) => [{ text: `Fichier joint « ${file.name} » :` }, { inlineData: { mimeType: file.mimeType, data: file.data } }]),
+                  { text: m.content },
+                ],
               })),
               ...turns,
             ],

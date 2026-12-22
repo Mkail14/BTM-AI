@@ -1,10 +1,12 @@
 "use client";
 
+import { splitAttachmentLabel } from "@/lib/chat/attachment";
+import { MessageFiles } from "./MessageFiles";
 import { Check } from "lucide-react";
 import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { speak } from "@/lib/chat/voice";
 import { IconCheck, IconCopy, IconRetry, IconSparkle, IconSpeaker, IconStop } from "@/components/ui/icons";
-import type { ChatRole } from "@/lib/chat/types";
+import type { ChatAttachment, ChatRole } from "@/lib/chat/types";
 import { Correctable } from "./Correctable";
 import { TamilyaBlob } from "./TamilyaBlob";
 import { globeFlightFrames, takeGlobeOrigin } from "./globe-origin";
@@ -32,6 +34,8 @@ export type UiMessage = {
   thinking?: boolean;
   /** Tamilya cherche sur internet : « Je cherche sur internet… » à la place de « Je réfléchis… ». */
   searching?: boolean;
+  /** Fichiers envoyés à l'instant avec ce message : les images s'y montrent en vignette (pas gardées ensuite). */
+  files?: ChatAttachment[];
 };
 
 /** Texte lisible d'une réponse : sans blocs spéciaux (commande, créneaux), sans Markdown. */
@@ -146,12 +150,17 @@ export const MessageItem = memo(function MessageItem({
   onRetry?: () => void;
 }) {
   if (message.role === "user") {
+    // Fichiers joints (« 📎 nom » en tête du message) : en cartes au-dessus de la bulle, pas en texte.
+    const { names, text } = splitAttachmentLabel(message.content);
     return (
       <article className="group relative flex flex-col items-end">
         <h3 className="sr-only">Tu as écrit :</h3>
-        <div className="max-w-[88%] rounded-3xl rounded-br-lg bg-[var(--persona-soft,var(--bg-muted))] px-4 py-2.5 leading-relaxed whitespace-pre-wrap break-words sm:max-w-[75%]">
-          {message.content}
-        </div>
+        {names.length ? <MessageFiles names={names} files={message.files} /> : null}
+        {text ? (
+          <div className="max-w-[88%] rounded-3xl rounded-br-lg bg-[var(--persona-soft,var(--bg-muted))] px-4 py-2.5 leading-relaxed whitespace-pre-wrap break-words sm:max-w-[75%]">
+            {text}
+          </div>
+        ) : null}
         <div
           className={`absolute top-full right-0 z-10 items-center gap-0.5 pt-0.5 transition-opacity pointer-fine:flex pointer-fine:opacity-0 pointer-fine:group-hover:opacity-100 pointer-fine:focus-within:opacity-100 ${
             onRetry ? "flex" : "hidden"
@@ -162,7 +171,7 @@ export const MessageItem = memo(function MessageItem({
               <IconRetry width={16} height={16} />
             </Action>
           ) : null}
-          <CopyAction text={message.content} />
+          <CopyAction text={text} />
         </div>
       </article>
     );

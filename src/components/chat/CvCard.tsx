@@ -77,13 +77,13 @@ function readStored(): Partial<CvContact> {
 
 export function CvCard({ spec }: { spec: string }) {
   const message = useMessageInfo();
-  // Le bloc tel qu'il est arrivé ; la feuille l'écrit à son propre rythme (useCvReveal), en ~6 s,
+  // Le bloc tel qu'il est arrivé ; la feuille l'écrit à son propre rythme (useCvReveal), à l'allure du CV (pauses de réflexion comprises),
   // seulement pour une réponse reçue à l'instant. Une ancienne conversation montre le CV fini.
   const typed = spec.replace(/\r/g, "");
   const block = fullBlock(message?.content, typed);
   const source = block.text.replace(/\r/g, "");
   const shownCount = useCvReveal(
-    source.length,
+    source,
     block.closed,
     Boolean(message?.fresh),
   );

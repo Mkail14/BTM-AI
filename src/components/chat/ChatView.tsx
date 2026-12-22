@@ -17,14 +17,14 @@ import { SIGNATURE_HELP, SIGNATURE_HELP_EVENT, signaturesBlock } from "@/lib/att
 import { buildModelHistory } from "@/lib/chat/history";
 import { CHAT_LIMITS } from "@/lib/chat/limits";
 import { createStreamEventParser } from "@/lib/chat/stream-protocol";
-import type { ChatStreamEvent, ChatTurn } from "@/lib/chat/types";
+import type { ChatAttachment, ChatStreamEvent, ChatTurn } from "@/lib/chat/types";
 import { useOnlineStatus } from "@/lib/hooks/useOnlineStatus";
 import { TamilyaBlob } from "./TamilyaBlob";
 import { fadeOutHome, noteGlobeOrigin, takeGlobeOrigin } from "./globe-origin";
-import { PlusMenu, type SentFile } from "./PlusMenu";
+import { PlusMenu, readFilesForChat } from "./PlusMenu";
 import { SentFileChip } from "./SentFileChip";
 import { ASK_TAMILYA_EVENT, currentAnswerCapture, FOCUS_COMPOSER_EVENT, subscribeAnswerCapture } from "./message-context";
-import { withAttachmentLabel } from "@/lib/chat/attachment";
+import { CARRY_MESSAGES, carriedFiles, earlierThatFit, filesOf, type SentFile, withAttachmentLabel, withSentFile } from "@/lib/chat/attachment";
 import { CHAT_DISCLAIMER, CHAT_PLACEHOLDER, ChatFootnote, ChatHeader, ComposerDock, ComposerRow, MessageThread, MicButton } from "./ChatChrome";
 import { Composer, type ComposerHandle } from "./Composer";
 import { MessageItem, type UiMessage } from "./MessageItem";
@@ -119,6 +119,14 @@ async function readErrorMessage(res: Response): Promise<{ code: string; message:
   return { code: "internal", message: "Le service ne répond pas correctement. Réessaie." };
 }
 
+/**
+ * Fichiers déjà envoyés, par conversation ("" : pas encore enregistrée) : ils repartent avec les
+ * messages suivants (CARRY_MESSAGES), pour que Tamilya puisse encore faire ou modifier le CV tiré
+ * d'un modèle sans qu'on le rejoigne. Hors du composant : la page est recréée quand l'adresse passe
+ * de « / » à « /c/… » après le premier message (fichiers perdus à l'essai du 2026-12-23).
+ */
+const carriedStore = new Map<string, { files: ChatAttachment[]; left: number }>();
+
 export function ChatView({ conversationId: initialConversationId, initialMessages, authPrompt, startWith = null }: ChatViewProps) {
   const router = useRouter();
   const { user, openAuthDialog } = useAuth();
@@ -149,8 +157,54 @@ export function ChatView({ conversationId: initialConversationId, initialMessage
 
   // Mode vocal du maître de Tamilya (administrateur) : il lui parle, elle répond à voix haute.
   const sendRef = useRef<(text: string, spoken?: boolean) => void>(() => {});
-  // Photo ou document joint par le « + » : vignette dans la barre, part avec la prochaine question.
-  const [sentFile, setSentFile] = useState<SentFile | null>(null);
+  // Photos ou documents joints par le « + » : vignettes dans la barre, partent avec la prochaine question.
+  const [sentFiles, setSentFiles] = useState<SentFile[]>([]);
+  // PDF ou image glissé à la souris sur la page : joint comme avec le « + » (demande de l'utilisateur, 2026-12-23).
+  const [dragging, setDragging] = useState(false);
+  const canDrop = Boolean(user?.features?.includes("documents"));
+  useEffect(() => {
+    if (!canDrop) return;
+    let depth = 0;
+    const holdsFiles = (event: DragEvent) => Array.from(event.dataTransfer?.types ?? []).includes("Files");
+    const enter = (event: DragEvent) => {
+      if (!holdsFiles(event)) return;
+      depth += 1;
+      setDragging(true);
+    };
+    const leave = (event: DragEvent) => {
+      if (!holdsFiles(event)) return;
+      depth = Math.max(0, depth - 1);
+      if (!depth) setDragging(false);
+    };
+    // Sans ceci, le navigateur ouvrirait le PDF à la place du site.
+    const over = (event: DragEvent) => {
+      if (!holdsFiles(event)) return;
+      event.preventDefault();
+      if (event.dataTransfer) event.dataTransfer.dropEffect = "copy";
+    };
+    const drop = (event: DragEvent) => {
+      if (!holdsFiles(event)) return;
+      event.preventDefault();
+      depth = 0;
+      setDragging(false);
+      const files = Array.from(event.dataTransfer?.files ?? []);
+      if (!files.length) return;
+      void readFilesForChat(files).then((read) => {
+        setSentFiles((current) => read.reduce(withSentFile, current));
+        composerRef.current?.focus();
+      });
+    };
+    window.addEventListener("dragenter", enter);
+    window.addEventListener("dragleave", leave);
+    window.addEventListener("dragover", over);
+    window.addEventListener("drop", drop);
+    return () => {
+      window.removeEventListener("dragenter", enter);
+      window.removeEventListener("dragleave", leave);
+      window.removeEventListener("dragover", over);
+      window.removeEventListener("drop", drop);
+    };
+  }, [canDrop]);
   // Message dicté : le serveur le sait, Tamilya répond court, pour être écoutée.
   const legacyVoice = useVoiceConversation((text) => sendRef.current(text, true));
   // Vocal en direct (Gemini Live, comme ChatGPT Voice) : chaque échange s'ajoute à la conversation.
@@ -261,6 +315,7 @@ export function ChatView({ conversationId: initialConversationId, initialMessage
     if (lastSignal.current === newChatSignal) return;
     lastSignal.current = newChatSignal;
     chatGeneration.current += 1;
+    carriedStore.delete("");
     abortRef.current?.abort();
     setMessages([]);
     setConversationId(initialConversationId);
@@ -374,10 +429,18 @@ export function ChatView({ conversationId: initialConversationId, initialMessage
   }, []);
 
   const send = useCallback(
-    async (text: string, base: UiMessage[] = messages, spoken = false, file?: SentFile) => {
-      const attachment = file?.attachment ?? null;
+    async (text: string, base: UiMessage[] = messages, spoken = false, files: SentFile[] = []) => {
       if (isStreaming) return;
       const generation = chatGeneration.current;
+      const attachments = files.flatMap(filesOf);
+      // Seuls les fichiers eux-mêmes portent une étiquette « 📎 nom », pas l'image de la première page d'un PDF.
+      const attachmentNames = files.flatMap((file) => (file.attachment ? [file.attachment.name] : []));
+      const carryKey = conversationId ?? "";
+      const kept = carriedStore.get(carryKey);
+      const before = kept && kept.left > 0 ? kept.files : [];
+      const earlierAttachments = userId && !spoken ? earlierThatFit(before, attachments) : [];
+      if (attachments.length) carriedStore.set(carryKey, { files: carriedFiles(before, attachments), left: CARRY_MESSAGES });
+      else if (kept) carriedStore.set(carryKey, { files: before, left: kept.left - 1 });
       const stale = () => chatGeneration.current !== generation;
       // Essai sans compte : le message ne compte qu'une fois la réponse vraiment commencée (pas sur une erreur 503).
       let counted = Boolean(userId);
@@ -391,7 +454,7 @@ export function ChatView({ conversationId: initialConversationId, initialMessage
         setGuestSent(sent);
       };
       // Même étiquette « 📎 nom » que celle enregistrée par le serveur.
-      const userMessage: UiMessage = { id: newId(), role: "user", content: withAttachmentLabel(text, attachment?.name), status: "complete" };
+      const userMessage: UiMessage = { id: newId(), role: "user", content: withAttachmentLabel(text, attachmentNames), status: "complete", files: attachments };
       const assistantId = newId();
       // Début de conversation : le grand globe de l'accueil glisse jusqu'à la première réponse (MessageItem).
       if (base.length === 0 && !spoken) {
@@ -416,7 +479,13 @@ export function ChatView({ conversationId: initialConversationId, initialMessage
           case "meta":
             countGuestMessage();
             if (stale()) break;
-            if (!conversationId) createdConversationId = event.conversationId;
+            if (!conversationId) {
+              createdConversationId = event.conversationId;
+              // Conversation tout juste enregistrée : ses fichiers à renvoyer la suivent sous son adresse.
+              const fresh = carriedStore.get("");
+              carriedStore.delete("");
+              if (fresh) carriedStore.set(event.conversationId, fresh);
+            }
             setConversationId(event.conversationId);
             break;
           case "delta":
@@ -503,7 +572,8 @@ export function ChatView({ conversationId: initialConversationId, initialMessage
             ? { message: text, ...(conversationId ? { conversationId } : {}) }
             : { message: text, history: buildModelHistory(settledTurns(base), CHAT_LIMITS.anonymousMaxHistoryChars) }),
           ...(spoken ? { voice: true } : {}),
-          ...(attachment ? { attachment } : {}),
+          ...(attachments.length ? { attachments } : {}),
+          ...(earlierAttachments.length ? { earlierAttachments } : {}),
         };
 
         if (spoken) markVoice("sent");
@@ -860,16 +930,31 @@ export function ChatView({ conversationId: initialConversationId, initialMessage
               <PlusMenu
                 disabled={blocked || !online || isStreaming}
                 onFile={(file) => {
-                  setSentFile(file);
+                  // Plusieurs fichiers possibles (un CV et le modèle à copier), dans les limites d'une question.
+                  setSentFiles((current) => withSentFile(current, file));
                   // Le fichier est là : on peut taper la question tout de suite.
                   composerRef.current?.focus();
                 }}
               />
             ) : null}
-            <div className="min-w-0 flex-1">
+            <div className="relative min-w-0 flex-1">
+              {dragging ? (
+                // Fichier tenu à la souris au-dessus de la page : la barre s'entoure de sa couleur, sans rien cacher.
+                <div aria-hidden="true" className="pointer-events-none absolute inset-0 z-10 rounded-[1.6rem] ring-2 ring-[var(--persona,var(--accent))] ring-offset-2 ring-offset-[var(--bg)]">
+                  <span className="absolute -top-7 left-1/2 -translate-x-1/2 rounded-full bg-[var(--persona,var(--accent))] px-2.5 py-0.5 text-xs font-medium whitespace-nowrap text-white shadow-sm">
+                    Lâche pour joindre
+                  </span>
+                </div>
+              ) : null}
               <Composer
                 ref={composerRef}
-                attachments={sentFile ? <SentFileChip file={sentFile} onRemove={() => setSentFile(null)} /> : null}
+                attachments={
+                  sentFiles.length
+                    ? sentFiles.map((file, index) => (
+                        <SentFileChip key={`${index}-${file.name}`} file={file} onRemove={() => setSentFiles((current) => current.filter((other) => other !== file))} />
+                      ))
+                    : null
+                }
                 isStreaming={isStreaming}
                 disabled={blocked || !online}
                 disabledReason={!online ? "Hors ligne" : importing ? "Enregistrement…" : "Conversation terminée"}
@@ -885,9 +970,9 @@ export function ChatView({ conversationId: initialConversationId, initialMessage
                   const reading = Boolean(user?.isAdmin) && readingMode(text, asked) !== null;
                   if (!reading && voiceEnabled && online && voice.startWith && wantsSpokenReply(text)) voice.startWith(text, () => sendRef.current(text));
                   else {
-                    // Le fichier joint part avec cette question, puis l'étiquette disparaît.
-                    void send(text, undefined, false, sentFile?.attachment ? sentFile : undefined);
-                    if (sentFile?.attachment) setSentFile(null);
+                    // Les fichiers lisibles partent avec cette question, puis leurs vignettes disparaissent.
+                    void send(text, undefined, false, sentFiles);
+                    setSentFiles((current) => current.filter((file) => !file.attachment));
                   }
                 }}
                 onStop={() => abortRef.current?.abort()}
