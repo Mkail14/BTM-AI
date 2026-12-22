@@ -3,7 +3,7 @@
 Ce journal raconte la construction du site : ce qui a été fait, quand, et surtout **pourquoi**.
 Il est mis à jour après chaque commit.
 
-**Dernier commit noté : `0196da0` (2026-12-16, CV animé et retouchable, fichiers joints lus)**
+**Dernier commit noté : `735106e` (2026-12-22, mise en ligne : develop fusionné dans main)**
 
 Comment le tenir :
 - après chaque commit, ajouter une ligne datée en haut de la partie « Journal » : ce qui change et pourquoi ;
@@ -147,6 +147,8 @@ Comment le tenir :
 ---
 
 ## Journal (le plus récent en haut)
+
+- **2026-12-22** — Mise en ligne : develop fusionné dans main (`735106e`). Met en ligne le CV animé et retouchable, les révisions qui varient et le relais qui accepte un fichier joint (les images et PDF envoyés depuis le site local arrivent enfin à Gemini).
 
 - **2026-12-16** — CV : écriture animée, retouches comme dans Word, fichiers joints lus (`0196da0` sur develop). Demandes de l'utilisateur pendant ses essais : voir le CV se construire « comme une IA qui construit », avec plusieurs curseurs (5 au plus) ; pouvoir le modifier sur place avant de télécharger (couleur, taille, police, italique…) ; une barre compacte qui n'apparaît qu'au double-clic ; un CV jamais vide même avec peu d'infos ; la conversation qui ne se laissait pas remonter pendant l'animation. Fait : la feuille s'écrit en ~6 s à son propre rythme (`useCvReveal`), curseur « Tamilya » au bout du texte et 4 aides qui arrivent un à un, ligne surlignée, barre d'avancement ; double-clic sur un texte : barre d'une ligne (modèle, police, couleur du CV ; police, taille, gras, italique, souligné, couleur, alignement, supprimer du texte ; annuler, revenir au CV de Tamilya), retouches gardées sur l'appareil, PDF identique ; nom tapé sur la feuille (gardé pour les prochains CV) à la place des cases de coordonnées ; consigne « jamais une page vide » (tâches habituelles d'un poste vraiment occupé, contenu des formations, rien d'inventé) et texte jusqu'à 112 % quand il y a peu de texte. Défilement : remonter d'un pixel lâche le bas (avant, le premier pas du défilement doux, encore « près du bas », recollait la conversation). Aussi : relais qui accepte un fichier joint (à mettre en ligne), PDF joint lu en texte en local, fichier lu avant de vider le champ (« Fichier illisible »), consignes (un métier suffit, rien d'inventé, ne jamais dire qu'un fichier non vu a été reçu). Vérifié : types, lint, 1082 tests (1 échec sans rapport : route `mayotte/une`), PDF retouché ouvert et regardé. Pas encore essayé dans le navigateur : la barre au double-clic et le défilement corrigé.
 
