@@ -3,7 +3,7 @@
 Ce journal raconte la construction du site : ce qui a été fait, quand, et surtout **pourquoi**.
 Il est mis à jour après chaque commit.
 
-**Dernier commit noté : `735106e` (2026-12-22, mise en ligne : develop fusionné dans main)**
+**Dernier commit noté : `8a126e6` (2026-12-23, CV recopié d'un modèle, mis en ligne sur main)**
 
 Comment le tenir :
 - après chaque commit, ajouter une ligne datée en haut de la partie « Journal » : ce qui change et pourquoi ;
@@ -148,6 +148,8 @@ Comment le tenir :
 ---
 
 ## Journal (le plus récent en haut)
+
+- **2026-12-23** — CV recopié d'un modèle et fichiers joints gardés (`8a126e6`, develop puis main). Demande : donner son vrai CV et une offre, et que Tamilya l'adapte en gardant la présentation. Fait : bloc `cv-html` (page HTML nettoyée, affichée dans un cadre sans script, ajustée à la feuille A4, retouches, PDF) ; glisser-déposer et cartes de fichiers discrètes ; aperçu de la page 1 des PDF ; fichiers gardés 10 jours par conversation (cron de nuit `/api/cron/fichiers`). Pannes trouvées pendant les essais : la réflexion approfondie dépassait la limite de 60 s du site en ligne (réponse vide) ; dans la chaîne des API, une réponse vide gagnait la course, donc les images arrivaient « vides » (corrigé : elle laisse répondre une autre API) ; un petit modèle recopiait un ancien refus tiré des anciennes discussions (retirées pour les CV) ou oubliait les accents graves du bloc (remis par le serveur). Le quota de gemini-3.6-flash paraissait épuisé ce jour-là (seuls les modèles « lite » répondaient). Vérifié : types, lint, build, 1 130 tests (1 échec ancien : `routes de l'API`).
 
 - **2026-12-22** — Mise en ligne : develop fusionné dans main (`735106e`). Met en ligne le CV animé et retouchable, les révisions qui varient et le relais qui accepte un fichier joint (les images et PDF envoyés depuis le site local arrivent enfin à Gemini).
 
