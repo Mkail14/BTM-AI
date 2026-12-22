@@ -40,6 +40,45 @@ describe("Compréhension : fautes, abréviations, familier", () => {
   });
 });
 
+describe("Compréhension : orthographe (dictionnaire)", () => {
+  const read = (message: string) => cleanMessage(message).text;
+
+  it("relit le message de la demande du 2026-12-23", () => {
+    const text = read("fais que tamilya reconnais tout les faute dorthogrphe puiss ecomprendre tout les faute de frappe et ecrituremal ecris");
+    assert.match(text, /d'orthographe/);
+    assert.match(text, /puisse comprendre/);
+    assert.match(text, /écriture mal/);
+    assert.match(text, /tamilya/);
+  });
+
+  it("corrige les fautes à l'oreille et les apostrophes oubliées", () => {
+    assert.match(read("je veu ke tu mecri un cv"), /que tu m'écris un cv/);
+    assert.match(read("jai besoin dun boulo"), /j'ai besoin d'un boulot/);
+    assert.match(read("une lettre de motivasion"), /motivation/);
+    assert.match(read("jai pas compri ta reponce"), /compris ta réponse/);
+    assert.match(read("lamelior mon cv"), /l'améliore/);
+    assert.match(read("kel temp il fé demain"), /quel temps il fais demain/);
+  });
+
+  it("corrige les lieux de Mayotte mal tapés, sans toucher aux noms propres", () => {
+    assert.match(read("c koi la metteo a mmaoudzou"), /météo a mamoudzou/);
+    assert.equal(cleanMessage("Tu connais Chiconi et Tamilya ?").changes, 0);
+  });
+
+  it("ne touche ni aux mots justes, ni aux liens, ni à une autre langue", () => {
+    for (const message of ["le métro de Paris", "je voudrais monter un snack", "wawe ukao fetre nyumba", "how are you today my friend", "regarde https://www.site-btm.fr/page2"]) {
+      assert.equal(cleanMessage(message).changes, 0, message);
+    }
+  });
+
+  it("reste rapide", () => {
+    cleanMessage("bonjour");
+    const start = Date.now();
+    cleanMessage("fais que tamilya reconnais tout les faute dorthogrphe puiss ecomprendre tout les faute de frappe et ecrituremal ecris comme le mien actuellement");
+    assert.ok(Date.now() - start < 1500);
+  });
+});
+
 describe("Compréhension : suites et renvois", () => {
   const jobs = talk("Tu connais des offres d'emploi à Mayotte ?", "Oui, voici quelques offres sur France Travail.");
 

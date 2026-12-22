@@ -32,7 +32,7 @@ const BLOCK = [
 const CONTACT = { firstName: "Amina", lastName: "Madi", phone: "0639 00 00 00", email: "amina@example.com", city: "Koungou" };
 
 describe("CV : demande reconnue", () => {
-  for (const text of ["Aide-moi à écrire mon CV", "fais moi un cv", "Tu peux me créer un CV pour cette offre ?", "adapte mon cv à l'annonce", "j'ai besoin d'un CV", "refais le C.V. plus court", "Peux-tu rédiger mon curriculum vitae", "je veux que mon cv tu le fais comme ce modèle", "voilà un modèle de CV, je veux le mien pareil"]) {
+  for (const text of ["Aide-moi à écrire mon CV", "fais moi un cv", "Tu peux me créer un CV pour cette offre ?", "adapte mon cv à l'annonce", "j'ai besoin d'un CV", "refais le C.V. plus court", "Peux-tu rédiger mon curriculum vitae", "je veux que mon cv tu le fais comme ce modèle", "voilà un modèle de CV, je veux le mien pareil", "voici le model de cv que je veux que tu ladapte pour ce poste de vendeur"]) {
     it(`oui : « ${text} »`, () => assert.equal(detectCv(text), true));
   }
   for (const text of ["c'est quoi un bon CV ?", "combien de pages pour un cv", "j'ai envoyé mon CV à Carrefour", "des conseils pour mon cv ?", "fais moi une attestation", "le CSV ne s'ouvre pas"]) {
@@ -181,11 +181,12 @@ describe("CV : modèle envoyé en photo", () => {
     assert.deepEqual(designsIn(["```cv\ndesign: volet-#2a6f97-sans\n```"]), ["volet-#2a6f97-sans"]);
   });
 
-  it("explique à Tamilya comment reprendre un modèle", () => {
+  it("explique à Tamilya comment reprendre un modèle (page HTML, bloc cv-html)", () => {
     const prompt = buildSystemPrompt(DEFAULT_PERSONALITY, { cvOffer: true, cv: "demande", cvDesign: { fresh: "chrono-brique-mixte" } });
-    assert.match(prompt, /Modèle en photo/);
-    assert.match(prompt, /volet-#2a6f97-sans/);
-    assert.match(prompt, /N.en recopie jamais le contenu/);
+    assert.match(prompt, /CV D'APRÈS UN MODÈLE \(bloc cv-html\)/);
+    assert.match(prompt, /Reproduis le modèle fidèlement/);
+    assert.match(prompt, /jamais son contenu \(nom, expériences, phrases\)/);
+    assert.match(prompt, /demande-lui de le joindre/);
   });
 });
 
@@ -219,8 +220,9 @@ describe("CV : CV joint et métier seul", () => {
   it("un métier suffit, et un fichier joint fait écrire le CV tout de suite", () => {
     const prompt = buildSystemPrompt(DEFAULT_PERSONALITY, { cvOffer: true, cv: "demande", cvAttachment: true, cvDesign: { fresh: "chrono-brique-mixte" } });
     assert.match(prompt, /Un métier suffit comme poste visé/);
-    assert.match(prompt, /FICHIER JOINT À CE MESSAGE/);
-    assert.doesNotMatch(buildSystemPrompt(DEFAULT_PERSONALITY, { cvOffer: true, cv: "demande" }), /FICHIER JOINT À CE MESSAGE/);
+    assert.match(prompt, /FICHIER\(S\) JOINT\(S\) : tu les vois/);
+    assert.match(prompt, /écris le CV dans cette réponse/);
+    assert.doesNotMatch(buildSystemPrompt(DEFAULT_PERSONALITY, { cvOffer: true, cv: "demande" }), /FICHIER\(S\) JOINT\(S\)/);
   });
 
   it("« refais ce cv pour être boulangère » lance le CV", () => {

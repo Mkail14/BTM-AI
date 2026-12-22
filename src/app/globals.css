@@ -2281,6 +2281,36 @@ html.chargement body {
     opacity: 0;
   }
 }
+/* Mot entouré par un aide (CvCursors), au lieu d'être souligné. */
+.cv-stroke-circle {
+  height: auto;
+  border: 2px solid;
+  border-radius: 50%;
+  background: transparent;
+  transform-origin: center;
+}
+/* Curseur qui réfléchit ou hésite (CvCursors) : « Tamilya réfléchit… », points qui défilent. */
+.cv-cursor[data-thinking] .cv-cursor-label::after {
+  content: "";
+  display: inline-block;
+  width: 1.1em;
+  text-align: left;
+  animation: cv-dots 1.2s steps(4) infinite;
+}
+@keyframes cv-dots {
+  0% {
+    content: "";
+  }
+  25% {
+    content: ".";
+  }
+  50% {
+    content: "..";
+  }
+  75% {
+    content: "...";
+  }
+}
 @keyframes cv-in {
   from {
     opacity: 0;

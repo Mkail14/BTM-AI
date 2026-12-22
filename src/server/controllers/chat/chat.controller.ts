@@ -27,7 +27,8 @@ import { readingMode, withSceneBlock } from "@/lib/lecture/intent";
 import { BARGE_BLOCK, bargeBlockFor, bargeSpec, detectBargeTicket } from "@/lib/barge/intent";
 import { userFeatures } from "@/server/services/site/features";
 import { ATTESTATION_BLOCK, attestationBlock, detectAttestation, wantsOwnInfo } from "@/lib/attestation/intent";
-import { cvInProgress, detectCv } from "@/lib/cv/intent";
+import { cvInProgress, detectCv, looksLikeCv, mentionsCv, wantsCvModel } from "@/lib/cv/intent";
+import { fenceCvHtml } from "@/lib/cv/html";
 import { designId, designsIn, pickDesign } from "@/lib/cv/designs";
 import { usedCvDesigns } from "@/server/services/cv/designs";
 import { detectRevision, revisionInProgress } from "@/lib/revision/intent";
@@ -51,7 +52,8 @@ import { CHAT_LIMITS } from "@/lib/chat/limits";
 import { createSentenceSplitter } from "@/lib/chat/sentences";
 import { encodeStreamEvent } from "@/lib/chat/stream-protocol";
 import type { ChatErrorCode, ChatStreamEvent, ChatTurn, FinishReason, MessageStatus } from "@/lib/chat/types";
-import { CHAT_ATTACHMENT_MAX_BYTES, withAttachmentLabel } from "@/lib/chat/attachment";
+import { CHAT_ATTACHMENTS_MAX_TOTAL_BYTES, earlierThatFit, labelNames, withAttachmentLabel, withEarlierFiles } from "@/lib/chat/attachment";
+import { loadChatFiles, refersToFiles, saveChatFiles } from "@/server/services/chat/files-store";
 import { chatRequestSchema } from "@/lib/chat/validation";
 import {
   countMessages,
@@ -102,8 +104,8 @@ import { mentionsLanding } from "@/lib/site/landing-demo-script";
 import { adminSelfReport } from "@/server/services/ai/self-report";
 
 const DEVICE_COOKIE = "btm_device";
-/** Texte et historique (128 Ko), plus une photo ou un PDF joint, en base64. */
-const MAX_BODY_BYTES = 128 * 1024 + Math.ceil(CHAT_ATTACHMENT_MAX_BYTES / 3) * 4;
+/** Texte et historique (128 Ko), plus les photos et PDF joints, en base64. */
+const MAX_BODY_BYTES = 128 * 1024 + Math.ceil(CHAT_ATTACHMENTS_MAX_TOTAL_BYTES / 3) * 4;
 /** Messages d'essai d'un visiteur sans compte (même compteur pour toutes ses conversations). */
 const GUEST_TRIAL = [{ name: "anon-trial-30d", limit: CHAT_LIMITS.guestTrialMessages, windowSeconds: 30 * 86_400 }];
 /**
@@ -117,6 +119,8 @@ const LEARN_WAIT_MS = 6_000;
 const VOICE_MAX_OUTPUT_TOKENS = 500;
 /** Question complexe : de quoi réfléchir et développer la réponse. */
 const DEEP_MAX_OUTPUT_TOKENS = 12_000;
+/** Délai d’une longue réponse (CV) : sous la limite de la route (maxDuration 120 s). */
+const LONG_ANSWER_MS = 110_000;
 /** À l'oral : attente maximale des journaux et offres d'emploi avant de répondre. */
 const VOICE_LIVE_WAIT_MS = 1_200;
 /** Recherche sur internet faite avant la réponse : au-delà, Tamilya répond sans (son outil reste là). */
@@ -391,8 +395,8 @@ export async function POST(request: NextRequest) {
         conversationId,
         userId: user.id,
         role: "user",
-        // Photo ou PDF joint : son nom reste dans la conversation, pas son contenu.
-        content: withAttachmentLabel(body.message, body.attachment?.name),
+        // Photos ou PDF joints : leurs noms restent dans la conversation, pas leur contenu.
+        content: withAttachmentLabel(body.message, labelNames(body.attachments)),
       }).catch((error: unknown) => console.error("[chat] Message de la personne non enregistré", error));
     } catch (error) {
       console.error("[chat] Erreur base de données", error);
@@ -462,7 +466,7 @@ export async function POST(request: NextRequest) {
   // automatique, il bridait toutes ses conversations (elle refusait le français).
   const master = Boolean(user?.isAdmin) && body.shimaoreLesson === true;
   // « Comment on dit … » : le moteur prépare la phrase et vérifie chaque mot, pendant que le reste se prépare.
-  const howToSay = !master && !body.voice && !body.attachment ? phraseToTranslate(body.message) : null;
+  const howToSay = !master && !body.voice && !body.attachments ? phraseToTranslate(body.message) : null;
   const compositionTask = howToSay ? composeShimaore(ai.provider, brain, howToSay) : Promise.resolve(null);
   // Raisonnement adaptatif (règles, sans appel en plus) : réflexion profonde et recherche Google
   // seulement quand le message le mérite. Pas à l'oral, où la vitesse prime.
@@ -473,6 +477,12 @@ export async function POST(request: NextRequest) {
   const understood = master ? null : understand(body.message, history);
   const follows = understood?.followUp ? understood.previousAsks[0] : undefined;
   const asked = understood?.cleaned ?? body.message;
+  // Détecteurs du site (CV, emploi, météo, barge, eau…) : le message tel qu'il est écrit, puis relu sans ses fautes
+  // s'ils n'y trouvent rien (« fé moi un cv », « c koi la metteo a mmaoudzou »). Demande du 2026-12-23.
+  const readBoth = <T,>(detect: (text: string) => T): T => {
+    const first = detect(body.message);
+    return first || asked === body.message ? first : detect(asked);
+  };
   const deep = !body.voice && (challenged || isComplexRequest(asked) || (follows !== undefined && isComplexRequest(follows)));
   // Internet toujours ouvert à l'écrit : c'est Tamilya qui décide de chercher (comme les autres IA), plus une liste de mots.
   // Fermé pendant la leçon de shimaoré, où elle n'a rien à chercher dehors.
@@ -493,8 +503,9 @@ export async function POST(request: NextRequest) {
       master ? history.map((turn) => (turn.role === "assistant" ? { ...turn, content: toShimaore(turn.content) } : turn)) : history,
       CHAT_LIMITS.modelContextMaxChars,
     ),
-    // Photo ou PDF joint par le « + » (compte connecté) : lu par le modèle avec la question.
-    { role: "user", content: body.message, ...(user && body.attachment ? { attachment: body.attachment } : {}) },
+    // Photos ou PDF joints par le « + » (compte connecté) : lus par le modèle avec la question.
+    // Ceux d'un message précédent, renvoyés par l'appareil, sont marqués « envoyé plus tôt ».
+    { role: "user", content: body.message, ...(user ? withEarlierFiles(body.attachments, body.earlierAttachments) : {}) },
   ];
   // Traduction en shimaoré demandée par un administrateur : Tamilya essaie tout le texte, sans équipe d'agents.
   const composition = await compositionTask;
@@ -503,20 +514,29 @@ export async function POST(request: NextRequest) {
   // Texte à traduire : aucune commande de repas, même si un mot ressemble à un restaurant.
   const foodDetect = foodOrdering && !body.voice && !shimaoreTranslation;
   // Plusieurs articles d'un coup : Tamilya compose le panier, à la place de la commande simple.
-  const foodGroup = foodDetect ? detectGroupOrder(body.message) : null;
+  const foodGroup = foodDetect ? readBoth(detectGroupOrder) : null;
   // Demande de repas reconnue ici, sans attendre le modèle : la commande s'ouvre à coup sûr.
   const foodQuery =
     foodDetect && !foodGroup
-      ? detectFoodOrder(
-          body.message,
-          history.filter((turn) => turn.role === "user").map((turn) => turn.content).reverse(),
-          FOOD_CATALOG,
+      ? readBoth((text) =>
+          detectFoodOrder(
+            text,
+            history.filter((turn) => turn.role === "user").map((turn) => turn.content).reverse(),
+            FOOD_CATALOG,
+          ),
         )
       : null;
   // Fonctionnalités éteintes dans /admin/fonctionnalites : seulement pour les administrateurs.
   const features = await userFeatures(user);
-  // Envoi de documents éteint pour ce compte : le fichier joint est ignoré.
-  if (!features.includes("documents")) delete messages[messages.length - 1].attachment;
+  // Envoi de documents éteint pour ce compte : les fichiers joints sont ignorés.
+  if (!features.includes("documents")) delete messages[messages.length - 1].attachments;
+  // Fichiers joints gardés avec la conversation : Tamilya pourra les relire aux messages suivants.
+  else if (user && conversationId && body.attachments?.length) {
+    const owner = user.id;
+    const into = conversationId;
+    const files = body.attachments;
+    after(() => saveChatFiles(owner, into, files).catch((error: unknown) => console.error("[chat] Fichiers joints non gardés", error instanceof Error ? error.message : error)));
+  }
   // Annuaire Tamilya des entreprises (fiches vérifiées par GROUPE BTM) : en mémoire, lu en quelques millisecondes.
   // Le maître et l'équipe testent : leurs questions ne comptent pas dans les statistiques des entreprises.
   const directoryText = understood?.retrieval ?? body.message;
@@ -525,22 +545,22 @@ export async function POST(request: NextRequest) {
       ? await directoryFor(directoryText, companyAsk(directoryText), { channel: body.voice ? "vocal" : "ecrit", count: !user?.isAdmin }).catch(() => null)
       : null;
   if (directory) after(() => directory.counted);
-  const attached = Boolean(messages[messages.length - 1].attachment);
+  const attached = Boolean(messages[messages.length - 1].attachments?.length);
   // Demande de ticket de barge reconnue ici : l'achat s'ouvre à coup sûr.
-  const bargeIntent = bargeTickets && !body.voice ? detectBargeTicket(body.message) : null;
+  const bargeIntent = bargeTickets && !body.voice ? readBoth(detectBargeTicket) : null;
   // Demande de devis BTM (mur, dalle…) reconnue ici : le devis s'ouvre à coup sûr.
-  const btmDevis = !body.voice && features.includes("devis") && detectBtmDevis(body.message) ? btmDevisSpec(body.message) : null;
+  const btmDevis = !body.voice && features.includes("devis") && readBoth(detectBtmDevis) ? btmDevisSpec(body.message) : null;
   // Trajet demandé (« combien de temps de chez moi à la CSSM ») : la carte du trajet s'ouvre à coup sûr (compte requis).
-  const trip = user && !body.voice && features.includes("trajet") && !foodQuery && !foodGroup && !btmDevis ? detectTrip(body.message) : null;
+  const trip = user && !body.voice && features.includes("trajet") && !foodQuery && !foodGroup && !btmDevis ? readBoth(detectTrip) : null;
   // Cyclones demandés (« il y a un cyclone ? ») : la carte des cyclones s'ouvre à coup sûr, sur le monde si la personne parle des autres.
-  const cyclone = !body.voice && features.includes("cyclone") && detectCyclone(body.message) ? cycloneZoneFor(body.message) : null;
+  const cyclone = !body.voice && features.includes("cyclone") && readBoth(detectCyclone) ? cycloneZoneFor(body.message) : null;
   // Eau courante demandée (« y a de l'eau à Koungou ? ») : la carte de l'eau s'ouvre à coup sûr (planning officiel de la SMAE).
   // Suite d'une question sur l'eau (« et à Trévani ? ») : même carte, sur le lieu de ce message.
   // 2026-11-26 : « et à trévani ? » juste après l'eau à Kawéni → « aucune information, regarde le Facebook de la SMAE ».
   // Au vocal aussi : le planning est lu, Tamilya le dit à voix haute, sans carte (2026-12-02 : à l'oral, elle ne savait jamais s'il y avait de l'eau).
   const lastReply = [...history].reverse().find((turn) => turn.role === "assistant")?.content ?? "";
   const water =
-    features.includes("eau") && (detectWater(body.message) || followsWater(follows, lastReply))
+    features.includes("eau") && (readBoth(detectWater) || followsWater(follows, lastReply))
       ? await waterContext(body.message)
           .then(async (found) => (found.place || !follows ? found : waterContext(`${body.message} ${follows}`)))
           .catch(() => null)
@@ -549,7 +569,7 @@ export async function POST(request: NextRequest) {
   // avec les sites lus (Emploi Territorial toujours, France Travail quand l'accès est accordé).
   // Les offres elles-mêmes (gardées 30 min, lues en 3 s au plus) : Tamilya sait ce qui existe vraiment, et le bloc
   // qu'elle écrit est corrigé après coup pour que la liste ne s'ouvre jamais vide (fixJobsSpec).
-  const jobsAsked = !body.voice && features.includes("emploi") && detectJobs(body.message);
+  const jobsAsked = !body.voice && features.includes("emploi") && readBoth(detectJobs);
   const jobOffers = jobsAsked
     ? await Promise.race([getMayotteJobs(), new Promise<null>((resolve) => setTimeout(() => resolve(null), EVENTS_WAIT_MS))])
         .then((result) => (result?.configured ? result.offers : null))
@@ -572,7 +592,7 @@ export async function POST(request: NextRequest) {
   // Événements emploi (job datings, réunions, ateliers) : demandés (la carte s'ouvre à coup sûr), ou la personne
   // ne sait pas quoi faire de ses journées (Tamilya peut en parler d'elle-même, si ça colle). Lus en 3 s au plus.
   const eventsWanted = !body.voice && features.includes("evenements") && eventsConfigured();
-  const eventsAsked = eventsWanted && detectEvents(body.message);
+  const eventsAsked = eventsWanted && readBoth(detectEvents);
   // Ses deux messages d'avant comptent aussi : Tamilya demande souvent d'abord ce qui lui ferait envie.
   const idle =
     eventsWanted &&
@@ -585,7 +605,7 @@ export async function POST(request: NextRequest) {
           .catch(() => null)
       : null;
   // Chanson demandée (« chante-moi quelque chose ») : Tamilya écrit une chanson, chantée sous son message.
-  const song = !body.voice && features.includes("chanson") && detectSong(body.message);
+  const song = !body.voice && features.includes("chanson") && readBoth(detectSong);
   // Lecture en 3D demandée (« lis-moi cette page », ou demandée juste avant et le texte arrive) :
   // essai réservé aux administrateurs.
   // Ses deux derniers messages : « en vocal » peut suivre une histoire collée un peu plus haut.
@@ -593,7 +613,7 @@ export async function POST(request: NextRequest) {
   // Lieu de Mayotte demandé (« c'est où Chiconi ? », puis « montre », « la carte ») : la carte de l'île s'ouvre sur lui à coup sûr,
   // avec seulement des faits sûrs (sa commune, où il est sur l'île, les habitants de la commune lus en 2 s au plus).
   // « La carte de Mayotte » : l'île entière, sans repère.
-  const placeAsked = !body.voice && !trip && !water && !jobsAsked && !cyclone && !foodQuery && !foodGroup && !bargeIntent && !btmDevis ? detectPlace(body.message, previousAsks) : null;
+  const placeAsked = !body.voice && !trip && !water && !jobsAsked && !cyclone && !foodQuery && !foodGroup && !bargeIntent && !btmDevis ? readBoth((text) => detectPlace(text, previousAsks)) : null;
   const placeTown = placeAsked?.town;
   const place = placeAsked
     ? {
@@ -612,10 +632,29 @@ export async function POST(request: NextRequest) {
   // Demande d'attestation d'hébergement reconnue ici : le formulaire s'ouvre à coup sûr.
   // « Mets mes infos » juste après l'ouverture : c'est la même attestation.
   const attestationOpen = history.slice(-4).some((turn) => turn.role === "assistant" && turn.content.includes(ATTESTATION_BLOCK));
-  const attestation = !body.voice && features.includes("attestation") && (detectAttestation(body.message) || (attestationOpen && wantsOwnInfo(body.message)));
+  const attestation = !body.voice && features.includes("attestation") && (readBoth(detectAttestation) || (attestationOpen && wantsOwnInfo(body.message)));
   // CV demandé dans ce message, ou en cours (Tamilya a posé ses questions, ou l'a déjà écrit et on le modifie).
   const cvAllowed = !body.voice && !attestation && features.includes("cv");
-  const cv = !cvAllowed ? undefined : detectCv(body.message) ? "demande" : cvInProgress(history) ? "en-cours" : undefined;
+  // Un fichier joint (son CV, un modèle) avec un message qui parle de CV : c'est une demande de CV.
+  const cv = !cvAllowed ? undefined : readBoth(detectCv) || (attached && readBoth(mentionsCv)) ? "demande" : cvInProgress(history) ? "en-cours" : undefined;
+  // Fichiers envoyés plus tôt dans cette conversation (gardés par le serveur) : relus pour le CV, ou
+  // quand le message en parle. Sinon ceux que l'appareil a renvoyés (fichiers d'avant la garde).
+  const lastTurn = messages[messages.length - 1];
+  if (user && conversationId && !newConversation && features.includes("documents") && (cv || refersToFiles(body.message))) {
+    const kept = await loadChatFiles(user.id, conversationId, (body.attachments ?? []).map((file) => file.name)).catch(() => []);
+    if (kept.length) {
+      const now = body.attachments ?? [];
+      const earlier = earlierThatFit(kept.filter((file) => !now.some((one) => one.name === file.name && one.data.length === file.data.length)), now);
+      Object.assign(lastTurn, withEarlierFiles(now, earlier));
+    }
+  }
+  const withFiles = Boolean(lastTurn.attachments?.length);
+  // Présentation à recopier (bloc cv-html imposé) : son CV joint (« CV ….pdf »), un modèle demandé,
+  // ou la suite d'un CV déjà recopié dans cette conversation.
+  const cvCopy =
+    Boolean(cv) &&
+    ((withFiles && (wantsCvModel(body.message) || (lastTurn.attachments ?? []).some((file) => looksLikeCv(file.name)))) ||
+      (cv === "en-cours" && history.slice(-6).some((turn) => turn.role === "assistant" && turn.content.includes("```cv-html\n"))));
   // Design du CV : jamais un que la personne a déjà eu (ici ou dans une autre conversation) ;
   // celui du CV de cette conversation reste proposé pour une modification.
   let cvDesign: { fresh: string; previous?: string } | undefined;
@@ -626,7 +665,7 @@ export async function POST(request: NextRequest) {
   }
   // Réviser, s'entraîner, aide aux devoirs ; ou série déjà en cours (résultat renvoyé par la carte, autre série).
   const revisionAllowed = !body.voice && !attestation && cv !== "demande" && features.includes("revision");
-  const revision = !revisionAllowed ? undefined : (detectRevision(body.message) ?? (revisionInProgress(history) ? "en-cours" : undefined));
+  const revision = !revisionAllowed ? undefined : (readBoth(detectRevision) ?? (revisionInProgress(history) ? "en-cours" : undefined));
   // Séries déjà faites (ici et dans les autres conversations) : Tamilya ne repose pas les mêmes questions,
   // et deux angles tirés au hasard la poussent à interroger autrement (demande du 2026-12-15).
   const revisionVariety = revision
@@ -639,7 +678,7 @@ export async function POST(request: NextRequest) {
       }
     : undefined;
   // « Signe ce PDF », « remplis mon formulaire » : la carte pour choisir le document s'ouvre à coup sûr.
-  const documentTask = !body.voice && !attestation && cv !== "demande" && features.includes("signature") ? detectDocumentTask(body.message) : null;
+  const documentTask = !body.voice && !attestation && cv !== "demande" && features.includes("signature") ? readBoth(detectDocumentTask) : null;
   // Jour voulu pour le code (« demain », « vendredi matin ») : calculé ici, les modèles se trompent de date.
   const codeWhen = parseCodeExamWhen(body.message);
   const pastTalksRead = await pastTalksTask;
@@ -683,7 +722,9 @@ export async function POST(request: NextRequest) {
     directory: directory?.block,
     understanding: understood?.block,
     memories,
-    pastTalks,
+    // CV : sans les anciennes discussions ni les débuts de réponses déjà dits ; le modèle recopiait un
+    // ancien refus (« Non, je ne respecte pas le modèle… ») dans une conversation neuve.
+    pastTalks: cv ? null : pastTalks,
     dossier,
     teacher: master,
     voice: body.voice,
@@ -719,7 +760,8 @@ export async function POST(request: NextRequest) {
     revisionVariety,
     cv,
     cvDesign,
-    cvAttachment: Boolean(cv) && attached,
+    cvAttachment: Boolean(cv) && withFiles,
+    cvCopy,
     documentOffer: features.includes("signature"),
     documentTask: documentTask ?? undefined,
     shimaoreTranslation,
@@ -787,7 +829,8 @@ export async function POST(request: NextRequest) {
 
   // 5. Génération en flux. L'arrêt côté client ou le délai maximal annulent l'appel.
   const abort = new AbortController();
-  const timeout = AbortSignal.timeout(ai.config.timeoutMs);
+  // Un CV est une longue page à écrire : plus de temps (dans la limite de la route, 120 s).
+  const timeout = AbortSignal.timeout(cv ? Math.max(ai.config.timeoutMs, LONG_ANSWER_MS) : ai.config.timeoutMs);
   const signal = AbortSignal.any([abort.signal, request.signal, timeout]);
   const encoder = new TextEncoder();
 
@@ -911,13 +954,16 @@ ${block}`;
           messages,
           persona: true,
           fast: body.voice,
+          // Pas de réflexion approfondie pour un CV : avec une page HTML entière à écrire, elle dépassait
+          // le délai du site en ligne (rien après 60 s, réponse vide).
           deep,
           careful: Boolean(understood?.careful) && !deep,
           search: finalSearch,
           // Réflexion approfondie : les « pensées » comptent dans la limite, on la relève pour ne pas couper la réponse.
+          // CV : une page HTML copiée d'un modèle est longue (style et page entière), on ne la coupe pas.
           maxOutputTokens: body.voice
             ? Math.min(ai.config.maxOutputTokens, VOICE_MAX_OUTPUT_TOKENS)
-            : deep
+            : deep || cv || cvCopy
               ? Math.max(ai.config.maxOutputTokens, DEEP_MAX_OUTPUT_TOKENS)
               : ai.config.maxOutputTokens,
           signal,
@@ -1066,6 +1112,14 @@ ${block}`;
         }
         // Lecture en 3D : le texte à lire (ou la demande d'histoire) est glissé dans le bloc par le serveur
         // (Tamilya n'a pas à le recopier) ; bloc ajouté s'il manque.
+        // CV écrit sans bloc (petit modèle) : remis dans un bloc, pour la carte.
+        if (cv && text) {
+          const fenced = fenceCvHtml(text);
+          if (fenced !== text) {
+            text = fenced;
+            send({ type: "replace", text });
+          }
+        }
         if (reading && text) {
           const withBlock = withSceneBlock(text, reading);
           if (withBlock !== text) {

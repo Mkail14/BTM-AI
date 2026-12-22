@@ -1,5 +1,6 @@
 "use server";
 
+import { removeChatFiles } from "@/server/services/chat/files-store";
 import { revalidatePath } from "next/cache";
 import { addressSchema, MAX_SAVED_ADDRESSES, savedAddressSchema } from "@/lib/address";
 import { MEMORY_OFF_KEY } from "@/server/services/ai/memory-store";
@@ -100,6 +101,8 @@ export async function deleteAccountAction(confirmation: unknown): Promise<Profil
   if (!user.isAdmin) await disconnectDrive(admin, user.id).catch(() => {});
 
   const { error } = await admin.auth.admin.deleteUser(user.id);
+  // Photos et PDF joints aux conversations : effacés avec le compte (les messages partent par cascade).
+  if (!error) await removeChatFiles(user.id).catch(() => {});
   if (error) {
     // Le refus du déclencheur arrive en « Database error » générique : un admin refusé est le compte protégé.
     if (user.isAdmin || /protégé|protected/i.test(error.message)) {

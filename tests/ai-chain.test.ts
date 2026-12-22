@@ -102,6 +102,7 @@ describe("createFallbackProvider", () => {
       id,
       async *stream() {
         calls.push(id);
+        yield { type: "text", text: "ok" } as const;
         yield { type: "finish", reason: "stop" } as const;
       },
     });

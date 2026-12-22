@@ -74,16 +74,20 @@ export function errorFromStatus(status: number, body = ""): AIProviderError {
  * Photo jointe : envoyée en image. Un PDF n'est pas lu par ces API : le modèle
  * est prévenu, pour dire qu'il ne le voit pas plutôt que d'inventer.
  */
-function toOpenAIMessage({ role, content, attachment }: ChatTurn) {
-  if (!attachment) return { role, content };
-  if (attachment.mimeType === "application/pdf") {
-    return { role, content: `[Document joint « ${attachment.name} » : illisible par ce modèle.]\n${content}` };
-  }
+function toOpenAIMessage({ role, content, attachments }: ChatTurn) {
+  if (!attachments?.length) return { role, content };
+  const pdfs = attachments.filter((attachment) => attachment.mimeType === "application/pdf");
+  const images = attachments.filter((attachment) => attachment.mimeType !== "application/pdf");
+  const text = [...pdfs.map((pdf) => `[Document joint « ${pdf.name} » : illisible par ce modèle.]`), content].join("\n");
+  if (!images.length) return { role, content: text };
   return {
     role,
     content: [
-      { type: "image_url", image_url: { url: `data:${attachment.mimeType};base64,${attachment.data}` } },
-      { type: "text", text: content },
+      ...images.flatMap((image) => [
+        { type: "text", text: `Image jointe « ${image.name} » :` },
+        { type: "image_url", image_url: { url: `data:${image.mimeType};base64,${image.data}` } },
+      ]),
+      { type: "text", text },
     ],
   };
 }

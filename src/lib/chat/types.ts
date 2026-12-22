@@ -11,7 +11,8 @@ export type ChatAttachment = {
 export type ChatTurn = {
   role: ChatRole;
   content: string;
-  attachment?: ChatAttachment;
+  /** Photos et documents joints à ce message (un CV et le modèle à copier, par exemple). */
+  attachments?: ChatAttachment[];
 };
 
 /** Statut d'un message tel qu'il est stocké. */

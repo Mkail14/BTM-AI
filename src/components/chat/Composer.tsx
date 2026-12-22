@@ -130,7 +130,7 @@ export const Composer = forwardRef<ComposerHandle, ComposerProps>(function Compo
         // Couleurs de la personnalité (--persona) si elles sont définies, sinon celles du site.
         className="composer flex min-w-0 flex-1 flex-wrap items-end gap-1 rounded-[1.6rem] border p-[5px] sm:gap-1.5 border-[var(--persona-border,var(--border))] bg-bg shadow-[0_4px_16px_-10px_rgb(0_0_0/0.2)] transition-[border-color,box-shadow] focus-within:border-[var(--persona,var(--accent))] pointer-fine:focus-within:ring-4 pointer-fine:focus-within:ring-[color-mix(in_srgb,var(--persona,var(--accent))_12%,transparent)]"
       >
-        {attachments ? <div className="order-0 flex basis-full gap-2 px-1.5 pt-1.5 pb-1 sm:px-2">{attachments}</div> : null}
+        {attachments ? <div className="order-0 flex basis-full flex-wrap gap-2 px-1.5 pt-1.5 pb-1 sm:px-2">{attachments}</div> : null}
         <label htmlFor="composer" className="sr-only">
           Message à Tamilya
         </label>

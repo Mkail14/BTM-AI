@@ -2,5 +2,8 @@
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "framework": "nextjs",
   "regions": ["dub1"],
-  "crons": [{ "path": "/api/cron/eau", "schedule": "0 2 * * *" }]
+  "crons": [
+    { "path": "/api/cron/eau", "schedule": "0 2 * * *" },
+    { "path": "/api/cron/fichiers", "schedule": "0 3 * * *" }
+  ]
 }
